@@ -212,6 +212,11 @@
     },
     {
       "type": "file",
+      "url": "https://files.pythonhosted.org/packages/9c/4e/21faffa8e11e735bed14a9317b336a33add94c18266b3fef4ed262ecbe02/tollbooth-0.3.9.2-py3-none-any.whl",
+      "sha256": "1cab483b09d3bdc5e1c52275aa538774f9ddc551d1dd0748b00ef809b91cfbe4"
+    },
+    {
+      "type": "file",
       "url": "https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl",
       "sha256": "a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1"
     },

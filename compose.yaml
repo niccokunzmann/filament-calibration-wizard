@@ -16,6 +16,10 @@ services:
     environment:
       FCW_WORKERS: "1"        # test prints generated at the same time
       FCW_TIMEOUT: "900"      # seconds per test print
+      FCW_BOT_PROTECTION: ${FCW_BOT_PROTECTION:-1}   # tollbooth: browsers solve a short challenge once
+      FCW_SECRET: ${FCW_SECRET:-}                     # signs tollbooth's cookie; empty: kept in the volume
+      # addresses whose X-Forwarded-For is trusted: the reverse proxy (published on 127.0.0.1 only)
+      FORWARDED_ALLOW_IPS: ${FCW_TRUSTED_PROXIES:-*}
     restart: unless-stopped
     read_only: true
     tmpfs:

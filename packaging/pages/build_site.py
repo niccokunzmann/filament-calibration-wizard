@@ -16,6 +16,8 @@ import argparse
 import base64
 import html
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 APP_ID = "io.github.niccokunzmann.FilamentCalibrationWizard"
@@ -24,6 +26,13 @@ TITLE = "Filament Calibration"
 BASE = "https://niccokunzmann.github.io/filament-calibration-wizard/"
 HOMEPAGE = "https://github.com/niccokunzmann/filament-calibration-wizard"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+# The key shared with child-time-keeper; the repository must be signed with it.
+PUBLISHED_KEY = Path(__file__).resolve().parents[1] / "flatpak" / "flatpak-repo.gpg"
+
+
+def fingerprint(key: Path) -> str:
+    out = subprocess.run(["gpg", "--show-keys", "--with-colons", str(key)], capture_output=True, text=True, check=True).stdout
+    return next(line.split(":")[9] for line in out.splitlines() if line.startswith("fpr:"))
 
 
 def main() -> None:
@@ -40,6 +49,11 @@ def main() -> None:
     shutil.copytree(a.repo, out / "repo")
     gpg = ""
     if a.gpg_public_key:
+        if fingerprint(Path(a.gpg_public_key)) != fingerprint(PUBLISHED_KEY):
+            sys.exit(
+                "the repository is signed with %s, but the published key is %s"
+                % (fingerprint(Path(a.gpg_public_key)), fingerprint(PUBLISHED_KEY))
+            )
         key = Path(a.gpg_public_key).read_bytes()
         gpg = "GPGKey=%s\n" % base64.b64encode(key).decode()
         (out / (NAME + ".gpg")).write_bytes(key)

@@ -16,7 +16,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, printers, runner, store
+from . import __version__, botprotect, printers, runner, store
 from . import steps as S
 
 STATIC = Path(__file__).parent / "static"
@@ -251,8 +251,10 @@ def main() -> None:
     a = ap.parse_args()
     if a.data:
         os.environ["FCW_DATA"] = a.data
-    store.data_dir()
-    uvicorn.run(app, host=a.host, port=a.port, proxy_headers=True)
+    data = store.data_dir()
+    served = botprotect.wrap(app, data) if botprotect.enabled() else app
+    print("bot protection (tollbooth):", "on" if botprotect.enabled() else "off", flush=True)
+    uvicorn.run(served, host=a.host, port=a.port, proxy_headers=True)
 
 
 if __name__ == "__main__":

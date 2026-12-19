@@ -37,8 +37,15 @@ Build it yourself: `make flatpak` (needs `flatpak install flathub org.flatpak.Bu
 
 **Publishing** (GitHub Actions, `.github/workflows/build.yml`): a tag `v0.1.0` builds the Flatpak,
 attaches the single-file installer to the GitHub release and puts the Flatpak repository on GitHub
-Pages (Settings → Pages → Source: GitHub Actions). Sign it: `make gpg-key`, then the secret
-`FLATPAK_GPG_PRIVATE_KEY` as the script says.
+Pages (Settings → Pages → Source: GitHub Actions). The repository is signed with the **same key as
+child-time-keeper**, so both apps can later share one Flatpak repository:
+
+    C04C B052 7231 E7EE 4A4B  B6C8 DBB1 4FB8 A158 FD2E
+
+The public key is `packaging/flatpak/flatpak-repo.gpg`; the private key goes into the GitHub secret
+`FLATPAK_GPG_PRIVATE_KEY` (the same value as in child-time-keeper). Locally: `make flatpak-sign` signs
+`repo/` with `GPG_PRIVATE_KEY=../child-time-keeper/flatpak-repo-private.asc`, `make site` builds the
+Pages site. Both refuse any other key.
 
 ## Run it with Docker Compose
 
@@ -62,6 +69,9 @@ Settings (environment or an `.env` file next to `compose.yaml`):
 | `FCW_BIND` | `127.0.0.1` | address the port is published on; `0.0.0.0` for the whole network |
 | `FCW_PORT` | `8000` | port |
 | `GCODE_AUDIT_DIR` | `../gcode-audit` | where the gcode-audit source is |
+| `FCW_BOT_PROTECTION` | `1` | bot protection with [tollbooth](https://github.com/libcaptcha/tollbooth): `0` turns it off |
+| `FCW_SECRET` | (random, kept in the volume) | signs tollbooth's cookie |
+| `FCW_TRUSTED_PROXIES` | `*` | addresses whose `X-Forwarded-For` is believed; set your proxy's address if the port is published on `0.0.0.0` |
 
 Update: `git pull && docker compose up -d --build`. Backup: `docker compose cp wizard:/data ./backup`.
 
@@ -70,12 +80,21 @@ proxy with authentication (Caddy `basicauth`, nginx `auth_basic`, or your SSO), 
 The container runs as a normal user with a read-only file system, no capabilities, and one
 test print at a time.
 
+**Bot protection**: on the web, a visitor's browser first shows a short "Verifying" page and solves a
+small proof-of-work (a second or two, no clicking), then gets a cookie for 7 days, bound to its IP address.
+tollbooth's rules refuse scanners (sqlmap, `.env`/`.git` probes) and give AI crawlers and headless
+browsers harder work; the API answers scripts with a JSON challenge. The cookie is marked `Secure`:
+serve the app over HTTPS (the reverse proxy above); plain HTTP only works on `localhost`.
+`src/fcwizard/botprotect.py` works around three bugs in tollbooth 0.3.9.2's ASGI part (header names,
+`CF-Worker: .*` matching every request, `scope["state"]`) and ignores `X-Forwarded-For` from clients.
+The desktop app does not use it.
+
 **Why not Alpine**: CadQuery's geometry kernel (OpenCascade, `cadquery-ocp`) is only built for
 glibc systems, so the image uses Debian (`python:3.12-slim-trixie`), which also has PrusaSlicer as a package.
 
 ## Run it without Docker
 
-Needs Python 3.10 to 3.13 and PrusaSlicer 2.8 or newer on the PATH (`prusa-slicer`).
+Needs Python 3.11 to 3.14 and PrusaSlicer 2.8 or newer on the PATH (`prusa-slicer`).
 
 ```sh
 make setup      # .venv with this app and ../gcode-audit

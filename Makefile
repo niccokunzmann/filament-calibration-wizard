@@ -8,7 +8,7 @@ APP_ID   := io.github.niccokunzmann.FilamentCalibrationWizard
 MANIFEST := packaging/flatpak/$(APP_ID).yml
 BUILDER  ?= flatpak run --user org.flatpak.Builder
 
-.PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test gpg-key site
+.PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site
 .PHONY: help setup run test test-print docker docker-test up down logs format lint reuse check build clean
 help:
 	@echo "make setup        venv (filament-calibrator, gcode-audit from $(AUDIT), FastAPI) + git hooks"
@@ -19,7 +19,7 @@ help:
 	@echo "make flatpak      build and install the Flatpak for this user (make flatpak-deps first after dependency changes)"
 	@echo "make flatpak-bundle  filament-calibration-wizard.flatpak (single-file installer)"
 	@echo "make site         the GitHub Pages site (Flatpak repository + install page) in site/"
-	@echo "make gpg-key      create the key that signs the Flatpak repository (then a GitHub secret)"
+	@echo "make flatpak-sign sign repo/ with the key shared with child-time-keeper (GPG_PRIVATE_KEY=...)"
 	@echo "make flatpak-test generate a test print inside the installed Flatpak"
 	@echo "make check        format check, lint, REUSE, secrets, tests (run before every commit)"
 	@echo "make build        wheel + sdist in dist/"
@@ -78,8 +78,10 @@ flatpak-run:
 flatpak-test:
 	sh tools/flatpak-test.sh $(APP_ID)
 
-gpg-key:
-	sh tools/make_gpg_key.sh
+# The key shared with child-time-keeper (one Flatpak repository for both later).
+GPG_PRIVATE_KEY ?= ../child-time-keeper/flatpak-repo-private.asc
+flatpak-sign:
+	sh tools/flatpak-sign.sh $(GPG_PRIVATE_KEY) packaging/flatpak/flatpak-repo.gpg repo $(APP_ID)
 
 site:
-	python3 packaging/pages/build_site.py --repo repo --out site
+	python3 packaging/pages/build_site.py --repo repo --out site --gpg-public-key packaging/flatpak/flatpak-repo.gpg

@@ -21,3 +21,8 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = ["uv.lock", "packaging/flatpak/python3-deps.json", "packaging/linux/*.desktop"]
 SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "packaging/flatpak/flatpak-repo.gpg"
+SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
+SPDX-License-Identifier = "CC0-1.0"

@@ -66,7 +66,7 @@ def run_window(url: str) -> int:
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("WebKit", "6.0")
-    from gi.repository import Gio, Gtk, WebKit
+    from gi.repository import Gio, GLib, Gtk, WebKit
 
     app = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
 
@@ -100,20 +100,55 @@ def run_window(url: str) -> int:
     def activate(application):
         view = WebKit.WebView()
         session = view.get_network_session()
+        session.set_proxy_settings(WebKit.NetworkProxyMode.NO_PROXY, None)
         session.connect("download-started", on_download, view)
         view.connect("decide-policy", on_decide_policy)
         win = Gtk.ApplicationWindow(application=application, title="Filament calibration")
         win.set_default_size(1100, 860)
         win.set_child(view)
+        if os.environ.get("FCW_WINDOW_TEST"):  # make flatpak-test: load the page, report, quit
+
+            def finished(v, event):
+                if event == WebKit.LoadEvent.FINISHED:
+
+                    def got(v2, res):
+                        print("WINDOW_OK", v2.evaluate_javascript_finish(res).to_string(), flush=True)
+                        application.quit()
+
+                    GLib.timeout_add(
+                        1500,
+                        lambda: (
+                            v.evaluate_javascript(
+                                "document.title + ' | ' + document.body.innerText.slice(0, 80)", -1, None, None, None, got
+                            )
+                            and False
+                        ),
+                    )
+
+            def failed(v, event, uri, error):
+                print("WINDOW_FAILED", uri, error.message, flush=True)
+                application.exit_code = 1
+                application.quit()
+                return True
+
+            view.connect("load-changed", finished)
+            view.connect("load-failed", failed)
         view.load_uri(url)
         win.present()
 
+    app.exit_code = 0
     app.connect("activate", activate)
-    return app.run([sys.argv[0]])
+    rc = app.run([sys.argv[0]])
+    return rc or app.exit_code
 
 
 def main() -> int:
     os.environ.setdefault("FCW_DATA", str(data_dir()))
+    # The app has no network permission, so the desktop portal refuses the network monitor and
+    # proxy resolver ("This call is not available inside the sandbox") and WebKit could not load
+    # even the local page. Only 127.0.0.1 is used: no proxy, no portal (also for WebKit's helpers).
+    os.environ["GIO_USE_PROXY_RESOLVER"] = "dummy"
+    os.environ["GIO_USE_NETWORK_MONITOR"] = "base"
     port = free_port()
     start_server(port)
     url = "http://127.0.0.1:%d/" % port
