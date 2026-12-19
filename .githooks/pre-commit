@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+# Enabled by: git config core.hooksPath .githooks   (make setup does this)
+set -e
+sh tools/check-secrets.sh
+reuse lint -q || { echo "pre-commit: not REUSE compliant (reuse lint)" >&2; exit 1; }
+uvx ruff@0.15 format --check -q . || { echo "pre-commit: run 'make format'" >&2; exit 1; }
+uvx ruff@0.15 check -q .

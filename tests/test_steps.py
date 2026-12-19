@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+"""Calculations and parameter checks (no slicer needed)."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+import pytest  # noqa: E402
+
+from fcwizard import printers, runner  # noqa: E402
+from fcwizard import steps as S  # noqa: E402
+
+PR = printers.register_all()["anycubic-vyper"]
+
+
+def ctx(settings=None, type_="PLA"):
+    return {
+        "project": {"id": "t", "name": "Test PLA", "type": type_, "printer": "anycubic-vyper"},
+        "printer": PR,
+        "settings": settings or {},
+    }
+
+
+def test_diameter():
+    c = S.BY_ID["diameter"].compute({"measurements": "1.74, 1.76, 1.75, 1.75, 1.75"}, ctx())
+    assert c["settings"]["filament_diameter"] == 1.75
+    assert "differ" not in c["summary"]
+    c = S.BY_ID["diameter"].compute({"measurements": "1.70, 1.80, 1.75"}, ctx())
+    assert "differ" in c["summary"]
+
+
+def test_esteps():
+    c = S.BY_ID["esteps"].compute({"current_esteps": 100, "mark_mm": 120, "extruded_mm": 100, "remaining_mm": 25}, ctx())
+    assert c["settings"]["e_steps"] == pytest.approx(105.26, abs=0.01)
+    assert c["commands"][0] == "M92 E105.26" and "M500" in c["commands"]
+
+
+def test_extrusion_multiplier():
+    c = S.BY_ID["extrusion_multiplier"].compute({"walls": "0.47,0.47", "expected": 0.45}, ctx())
+    assert c["settings"]["extrusion_multiplier"] == pytest.approx(0.957, abs=0.001)
+
+
+def test_best_level_and_suggestions():
+    st = S.BY_ID["retraction_speed"]
+    assert st.params[0].suggest(ctx({"retraction_mm": 6.0})) == 6.0
+    assert S.BY_ID["temperature"].levels({"start_temp": 230, "end_temp": 190, "temp_step": 5}) == [
+        230,
+        225,
+        220,
+        215,
+        210,
+        205,
+        200,
+        195,
+        190,
+    ]
+    c = S.BY_ID["temperature"].compute({"best": "195"}, ctx())
+    assert c["settings"]["nozzle_temperature"] == 195
+
+
+def test_params_are_checked():
+    st = S.BY_ID["retraction"]
+    with pytest.raises(ValueError):
+        runner.clean_params(st, {"start_retraction": 2, "end_retraction": 14, "retraction_step": 1}, ctx())
+    with pytest.raises(ValueError):
+        runner.clean_params(S.BY_ID["temperature"], {"start_temp": 999}, ctx())
+    p = runner.clean_params(S.BY_ID["temperature"], {"brand_bottom": "<script>x"}, ctx())
+    assert "<" not in p["brand_bottom"]
+
+
+def test_argv_uses_the_printer():
+    st = S.BY_ID["temperature"]
+    p = runner.clean_params(st, {}, ctx())
+    argv = runner.build_argv(st, p, ctx({"filament_diameter": 1.74}), __import__("pathlib").Path("/tmp/x"))
+    assert "VYPER" in argv and "--ascii-gcode" in argv and "--no-upload" in argv
+    extra = argv[argv.index("--extra-slicer-args") + 1 :]
+    assert any(a.startswith("--start-gcode=") and "[first_layer_temperature]" in a for a in extra)
+    assert "--filament-diameter=1.74" in extra
+
+
+def test_printer_registered():
+    import gcode_lib as gl
+    from filament_calibrator import pa_insert
+
+    assert gl.resolve_printer("vyper") == "VYPER"
+    assert pa_insert.pa_command(0.1, "VYPER").startswith("M900 K")
+    assert pa_insert.pa_command(0.1, "COREONE").startswith("M572")
+    start = gl.render_start_gcode(
+        "VYPER", nozzle_dia=0.4, bed_temp=60, hotend_temp=200, bed_center="122,122", model_width=40, model_depth=40
+    )
+    assert "M109 S200" in start and "M190 S60" in start
+
+
+def test_firmware_retraction_rewrite():
+    g = "M83\nM207 S2.00 ; level\nG10 ; retract\nG1 X1 Y1\nG11 ; unretract\nM82\nM207 S3 F1800\nG10\n"
+    out, n = runner.rewrite_firmware_retraction(g, 40)
+    assert n == 3
+    assert "G1 E-2.0000 F2400 ; retract" in out and "G1 E2.0000 F2400 ; unretract" in out
+    assert "M83\nG1 E-3.0000 F1800 ; retract\nM82" in out  # absolute E: wrapped in M83/M82
+    assert "\nG10" not in out and "\nM207" not in out

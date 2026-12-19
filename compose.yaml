@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+# docker compose up -d --build     then open http://localhost:8000
+services:
+  wizard:
+    build:
+      context: .
+      target: app
+      additional_contexts:
+        gcode-audit: ${GCODE_AUDIT_DIR:-../gcode-audit}
+    image: filament-calibration-wizard:latest
+    ports:
+      - "${FCW_BIND:-127.0.0.1}:${FCW_PORT:-8000}:8000"
+    volumes:
+      - data:/data
+    environment:
+      FCW_WORKERS: "1"        # test prints generated at the same time
+      FCW_TIMEOUT: "900"      # seconds per test print
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  data:

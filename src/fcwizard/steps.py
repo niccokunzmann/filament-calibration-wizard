@@ -1,0 +1,602 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+"""The calibration steps, in the order of the guide "Perfect Prints: the Ultimate Guide to
+Filament Calibration" (Caelestis Workshop, instructables.com), plus the extra tests of
+filament-calibrator. The texts here are our own words.
+
+A step is either a measurement (no print) or a test print made by one filament-calibrator tool.
+Each step has parameters (with suggestions that use earlier results), results the user enters,
+and a function that turns the results into slicer settings."""
+
+from __future__ import annotations
+
+import statistics
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import gcode_lib as gl
+
+
+@dataclass
+class Param:
+    name: str  # key; the tool's command line option is --name with - for _
+    label: str
+    type: str = "float"  # float, int, text, select, floats (comma separated numbers)
+    unit: str = ""
+    help: str = ""
+    min: float | None = None
+    max: float | None = None
+    step: float | None = None
+    choices: list | None = None
+    suggest: Callable | None = None  # suggest(ctx) -> value
+
+    def public(self, ctx) -> dict:
+        d = {k: getattr(self, k) for k in ("name", "label", "type", "unit", "help", "min", "max", "step", "choices")}
+        d["value"] = self.suggest(ctx) if self.suggest else None
+        return d
+
+
+@dataclass
+class Field:
+    name: str
+    label: str
+    type: str = "float"  # float, floats, text, level (pick one of the printed values), levels
+    unit: str = ""
+    help: str = ""
+
+    def public(self) -> dict:
+        return {k: getattr(self, k) for k in ("name", "label", "type", "unit", "help")}
+
+
+@dataclass
+class Step:
+    id: str
+    title: str
+    kind: str  # measure, print
+    why: str
+    how: list[str]
+    tool: str | None = None  # filament_calibrator module, e.g. temp_cli
+    short: str = ""  # used in file names and labels
+    params: list[Param] = field(default_factory=list)
+    results: list[Field] = field(default_factory=list)
+    compute: Callable | None = None  # compute(results, ctx) -> {"settings": {...}, "summary": str}
+    levels: Callable | None = None  # levels(params) -> list of tested values
+    optional: bool = False
+    extra: bool = False  # not in the guide: extra filament-calibrator test
+    audit: dict = field(default_factory=dict)  # gcode-audit options for this test
+    file_params: Callable | None = None  # params -> text for the file name, e.g. 230-190C
+
+    def public(self, ctx) -> dict:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "kind": self.kind,
+            "why": self.why,
+            "how": self.how,
+            "tool": self.tool,
+            "optional": self.optional,
+            "extra": self.extra,
+            "params": [p.public(ctx) for p in self.params],
+            "results": [f.public() for f in self.results],
+        }
+
+
+# ------------------------------------------------------------------ context helpers
+def preset(ctx) -> dict:
+    return gl.FILAMENT_PRESETS.get(str(ctx["project"].get("type", "PLA")).upper(), gl.FILAMENT_PRESETS["PLA"])
+
+
+def setting(ctx, key, default=None):
+    """A setting found by an earlier step (or the filament preset)."""
+    return ctx.get("settings", {}).get(key, default)
+
+
+def nozzle_temp(ctx) -> int:
+    return int(setting(ctx, "nozzle_temperature", preset(ctx)["hotend"]))
+
+
+def sug(ctx, key, default):
+    return ctx["printer"].suggest.get(key, default)
+
+
+def frange(a, b, s):
+    n = int(round((b - a) / s)) + 1
+    return [round(a + i * s, 4) for i in range(max(n, 0))]
+
+
+def nums(v) -> list[float]:
+    if v is None or v == "":
+        return []
+    if isinstance(v, (int, float)):
+        return [float(v)]
+    if isinstance(v, str):
+        v = v.replace(";", ",").split(",")
+    return [float(x) for x in v if str(x).strip() != ""]
+
+
+def r(x, n=3):
+    return None if x is None else round(float(x), n)
+
+
+# ------------------------------------------------------------------ computations
+def c_diameter(res, ctx):
+    m = nums(res.get("measurements"))
+    if len(m) < 3:
+        return {"summary": "Enter at least 3 (better 5 or more) measurements."}
+    avg = statistics.mean(m)
+    spread = max(m) - min(m)
+    warn = " The values differ by %.2f mm (more than 0.05): check the filament." % spread if spread > 0.05 else ""
+    return {
+        "settings": {"filament_diameter": r(avg)},
+        "summary": "Average %.3f mm from %d measurements (%.3f to %.3f).%s" % (avg, len(m), min(m), max(m), warn),
+    }
+
+
+def c_esteps(res, ctx):
+    cur, mark, rest, cmd = (res.get(k) for k in ("current_esteps", "mark_mm", "remaining_mm", "extruded_mm"))
+    mark = float(mark or 120)
+    cmd = float(cmd or 100)
+    if cur in (None, "") or rest in (None, ""):
+        return {"summary": "Enter the current E-steps and the distance from the extruder to the mark after extruding."}
+    actual = mark - float(rest)
+    if actual <= 0:
+        return {"summary": "The remaining distance must be smaller than the mark distance."}
+    new = float(cur) * cmd / actual
+    return {
+        "settings": {"e_steps": r(new, 2)},
+        "commands": ["M92 E%.2f" % new, "M500", "M503"],
+        "summary": "%.1f mm came out instead of %g: new E-steps %.2f (was %g)." % (actual, cmd, new, float(cur)),
+    }
+
+
+def c_la(res, ctx):
+    k = res.get("best")
+    if k in (None, ""):
+        return {"summary": "Pick the K value with the sharpest corners and even lines."}
+    return {
+        "settings": {"linear_advance_k": float(k)},
+        "commands": ["M900 K%g" % float(k)],
+        "summary": "Linear Advance K %g: add M900 K%g to the start G-code of this filament." % (float(k), float(k)),
+    }
+
+
+def c_em(res, ctx):
+    m = nums(res.get("walls"))
+    if not m:
+        return {"summary": "Measure the single wall at 4 or more places."}
+    expected = float(res.get("expected") or round(ctx["printer"].nozzle * 1.125, 2))
+    avg = statistics.mean(m)
+    em = expected / avg
+    return {
+        "settings": {"extrusion_multiplier": r(em), "cura_flow_percent": r(em * 100, 1)},
+        "summary": "Wall %.3f mm, expected %.2f mm: extrusion multiplier %.3f (Cura: Flow %.1f %%)."
+        % (avg, expected, em, em * 100),
+    }
+
+
+def c_best(key, unit, extra=None):
+    def f(res, ctx):
+        b = res.get("best")
+        if b in (None, ""):
+            return {"summary": "Pick the best level."}
+        s = {key: float(b)}
+        if extra:
+            s.update(extra(float(b), ctx))
+        return {"settings": s, "summary": "Best: %g %s." % (float(b), unit)}
+
+    return f
+
+
+def flow_extra(v, ctx):
+    lh, lw = 0.2, round(ctx["printer"].nozzle * 1.125, 2)
+    return {"max_print_speed_mm_s_at_0.2mm": round(v / (lh * lw))}
+
+
+def c_overhang(res, ctx):
+    b = res.get("best")
+    if b in (None, ""):
+        return {"summary": "Pick the steepest angle that still looks clean."}
+    return {
+        "settings": {"max_overhang_deg": float(b), "support_angle_deg": float(b)},
+        "summary": "Clean up to %g degrees: let the slicer add supports from there (Cura: Support Overhang Angle %g)."
+        % (float(b), float(b)),
+    }
+
+
+def c_shrink(res, ctx):
+    arm = float(res.get("arm_mm") or 100)
+    out, s = [], {}
+    for ax in ("x", "y", "z"):
+        v = res.get(ax + "_mm")
+        if v not in (None, ""):
+            pct = arm / float(v) * 100
+            s["scale_%s_percent" % ax] = r(pct, 2)
+            out.append("%s %.2f mm -> scale %.2f %%" % (ax.upper(), float(v), pct))
+    return {"settings": s, "summary": "; ".join(out) or "Measure the arms."}
+
+
+def c_tolerance(res, ctx):
+    nominal = nums(res.get("nominal")) or nums(ctx.get("job_params", {}).get("diameters", "3,5,8,10,12,15"))
+    holes, pegs = nums(res.get("holes")), nums(res.get("pegs"))
+    s, out = {}, []
+    if holes:
+        d = statistics.mean(h - n for h, n in zip(holes, nominal))
+        s["hole_offset_mm"] = r(d)
+        out.append("holes %+.3f mm" % d)
+    if pegs:
+        d = statistics.mean(p - n for p, n in zip(pegs, nominal))
+        s["peg_offset_mm"] = r(d)
+        out.append("pegs %+.3f mm" % d)
+    if holes and pegs:
+        s["xy_compensation_mm"] = r((s["peg_offset_mm"] - s["hole_offset_mm"]) / 4)
+    return {"settings": s, "summary": ", ".join(out) or "Measure the holes and pegs."}
+
+
+def c_notes(res, ctx):
+    return {"summary": res.get("notes") or "Print a real model with all settings and note what to improve."}
+
+
+# ------------------------------------------------------------------ the steps
+LEVEL = Field("best", "Best level", "level", help="The level that looks best.")
+
+
+def pa_levels(p):
+    return frange(float(p["start_pa"]), float(p["end_pa"]), float(p["pa_step"]))
+
+
+STEPS: list[Step] = [
+    Step(
+        "diameter",
+        "Measure the filament diameter",
+        "measure",
+        why="The slicer turns line volume into filament length using the diameter. A wrong diameter changes every line.",
+        how=[
+            "Unroll about 1 m of filament and straighten it.",
+            "Measure with calipers at 5 or more places, turning the filament a little each time (it can be oval).",
+            "Do not squeeze the filament with the calipers.",
+        ],
+        results=[Field("measurements", "Measurements", "floats", "mm", "for example 1.74, 1.76, 1.75, 1.75, 1.74")],
+        compute=c_diameter,
+    ),
+    Step(
+        "esteps",
+        "Calibrate the extruder (E-steps)",
+        "measure",
+        why="E-steps tell the printer how far to turn the extruder for 1 mm of filament. If they are off, every print is over- or under-extruded.",
+        how=[
+            "Heat the nozzle to the filament's print temperature.",
+            "Mark the filament 120 mm above where it enters the extruder.",
+            "Read the current E-steps: send M503 over USB and look for M92 ... E, or use the printer's menu.",
+            "Extrude 100 mm slowly (printer menu, or G1 E100 F100 after M83 over USB).",
+            "Measure the distance from the extruder entry to the mark.",
+        ],
+        results=[
+            Field("current_esteps", "Current E-steps", "float", "steps/mm"),
+            Field("mark_mm", "Mark distance", "float", "mm", "120 if you marked at 120 mm"),
+            Field("extruded_mm", "Extruded", "float", "mm", "100"),
+            Field("remaining_mm", "Distance to the mark afterwards", "float", "mm", "20 when exactly 100 mm came out"),
+        ],
+        compute=c_esteps,
+    ),
+    Step(
+        "linear_advance",
+        "Linear Advance (pressure advance)",
+        "print",
+        tool="pa_cli",
+        short="linear-advance",
+        optional=True,
+        why="Pressure in the nozzle builds up and lags behind speed changes: corners bulge and line starts are thin. Linear Advance compensates. Only if your firmware supports M900.",
+        how=[
+            "Only do this step if your printer's firmware has Linear Advance (M900 K... changes nothing otherwise). "
+            "The stock firmware of some printers (the Anycubic Vyper, for one) has it switched off.",
+            "Print the tower; each level uses a different K value.",
+            "Pick the level with the sharpest corners and no bulges or gaps.",
+        ],
+        params=[
+            Param("method", "Pattern", "select", choices=["tower", "pattern"], suggest=lambda c: "tower"),
+            Param("start_pa", "First K", "float", min=0, max=2, step=0.01, suggest=lambda c: 0.0),
+            Param(
+                "end_pa",
+                "Last K",
+                "float",
+                min=0,
+                max=2,
+                step=0.01,
+                suggest=lambda c: 1.0 if c["printer"].extruder == "bowden" else 0.1,
+            ),
+            Param(
+                "pa_step",
+                "Step",
+                "float",
+                min=0.001,
+                max=0.5,
+                step=0.001,
+                suggest=lambda c: 0.1 if c["printer"].extruder == "bowden" else 0.01,
+            ),
+        ],
+        results=[LEVEL],
+        levels=pa_levels,
+        compute=c_la,
+        file_params=lambda p: "%g-%gK" % (float(p["start_pa"]), float(p["end_pa"])),
+    ),
+    Step(
+        "extrusion_multiplier",
+        "Extrusion multiplier (flow)",
+        "print",
+        tool="em_cli",
+        short="extrusion-multiplier",
+        why="Even with correct E-steps every filament flows a little differently. A single-wall cube shows how wide the line really is.",
+        how=[
+            "Print the cube (vase mode, one wall).",
+            "Measure the wall in the middle of each side, away from corners and the seam.",
+            "Enter the values: the multiplier is expected width / measured width.",
+        ],
+        params=[Param("cube_size", "Cube size", "float", "mm", min=20, max=60, suggest=lambda c: 40.0)],
+        results=[
+            Field("walls", "Wall thickness", "floats", "mm", "for example 0.47, 0.46, 0.48, 0.47"),
+            Field(
+                "expected", "Expected width", "float", "mm", "the line width the cube was sliced with (0.45 for a 0.4 mm nozzle)"
+            ),
+        ],
+        compute=c_em,
+        file_params=lambda p: "%gmm" % float(p["cube_size"]),
+    ),
+    Step(
+        "temperature",
+        "Temperature tower",
+        "print",
+        tool="temp_cli",
+        short="temperature-tower",
+        why="Each filament has its own best temperature: strong layers, clean overhangs, little stringing.",
+        how=[
+            "Print the tower: the temperature drops level by level from the bottom.",
+            "Look for the level with the best surface, overhang and bridge, and no strings.",
+            "Try to break levels apart: weak layer bonding means too cold.",
+        ],
+        params=[
+            Param(
+                "start_temp",
+                "Hottest (bottom)",
+                "int",
+                "C",
+                min=150,
+                max=350,
+                step=5,
+                suggest=lambda c: int(preset(c)["temp_max"]),
+            ),
+            Param(
+                "end_temp", "Coolest (top)", "int", "C", min=150, max=350, step=5, suggest=lambda c: int(preset(c)["temp_min"])
+            ),
+            Param("temp_step", "Step", "int", "C", min=1, max=20, suggest=lambda c: 5),
+            Param(
+                "brand_bottom",
+                "Label under the base",
+                "text",
+                help="up to about 12 characters",
+                suggest=lambda c: (c["project"].get("name") or "")[:12],
+            ),
+        ],
+        results=[Field("best", "Best temperature", "level", "C")],
+        levels=lambda p: frange(float(p["start_temp"]), float(p["end_temp"]), -float(p["temp_step"])),
+        compute=c_best("nozzle_temperature", "C"),
+        file_params=lambda p: "%s-%sC" % (p["start_temp"], p["end_temp"]),
+    ),
+    Step(
+        "retraction",
+        "Retraction distance",
+        "print",
+        tool="retraction_cli",
+        short="retraction-test",
+        why="Pulling the filament back before a travel stops oozing and strings. Too little strings, too much leaves gaps or clogs.",
+        how=[
+            "Print the two towers: the retraction distance grows level by level.",
+            "Find the lowest level without strings between the towers.",
+            "If even the highest level strings, try a higher temperature step down first, or a longer range.",
+        ],
+        params=[
+            Param(
+                "start_retraction",
+                "Shortest",
+                "float",
+                "mm",
+                min=0,
+                max=15,
+                step=0.1,
+                suggest=lambda c: float(sug(c, "retraction_start", 0.0)),
+            ),
+            Param(
+                "end_retraction",
+                "Longest",
+                "float",
+                "mm",
+                min=0.1,
+                max=15,
+                step=0.1,
+                suggest=lambda c: float(sug(c, "retraction_end", 2.0)),
+            ),
+            Param(
+                "retraction_step",
+                "Step",
+                "float",
+                "mm",
+                min=0.05,
+                max=5,
+                step=0.05,
+                suggest=lambda c: float(sug(c, "retraction_step", 0.2)),
+            ),
+        ],
+        results=[Field("best", "Best retraction", "level", "mm")],
+        levels=lambda p: frange(float(p["start_retraction"]), float(p["end_retraction"]), float(p["retraction_step"])),
+        compute=c_best("retraction_mm", "mm"),
+        file_params=lambda p: "%g-%gmm" % (float(p["start_retraction"]), float(p["end_retraction"])),
+    ),
+    Step(
+        "retraction_speed",
+        "Retraction speed",
+        "print",
+        tool="retraction_speed_cli",
+        short="retraction-speed",
+        why="With the distance fixed, the speed decides whether the filament snaps back cleanly or oozes.",
+        how=[
+            "Print the towers at your best retraction distance; the speed grows level by level.",
+            "Pick the slowest speed without strings or blobs (fast retraction can grind soft filament).",
+        ],
+        params=[
+            Param(
+                "retraction_length",
+                "Retraction distance",
+                "float",
+                "mm",
+                min=0.1,
+                max=15,
+                step=0.1,
+                suggest=lambda c: float(setting(c, "retraction_mm", sug(c, "retraction_length", 0.8))),
+            ),
+            Param("start_speed", "Slowest", "float", "mm/s", min=5, max=120, step=5, suggest=lambda c: 20.0),
+            Param("end_speed", "Fastest", "float", "mm/s", min=10, max=120, step=5, suggest=lambda c: 60.0),
+            Param("speed_step", "Step", "float", "mm/s", min=1, max=20, step=1, suggest=lambda c: 5.0),
+        ],
+        results=[Field("best", "Best speed", "level", "mm/s")],
+        levels=lambda p: frange(float(p["start_speed"]), float(p["end_speed"]), float(p["speed_step"])),
+        compute=c_best("retraction_speed_mm_s", "mm/s"),
+        file_params=lambda p: "%gmm-%g-%gmms" % (float(p["retraction_length"]), float(p["start_speed"]), float(p["end_speed"])),
+    ),
+    Step(
+        "volumetric_flow",
+        "Maximum volumetric speed",
+        "print",
+        tool="flow_cli",
+        short="volumetric-flow",
+        why="The hot end can only melt so much plastic per second. Above that the extruder skips and lines get thin.",
+        how=[
+            "Print the vase: the flow (mm³/s) rises level by level.",
+            "Find the first level with gaps, thin lines or clicking from the extruder; take the level below it.",
+        ],
+        params=[
+            Param("start_speed", "Lowest flow", "float", "mm³/s", min=1, max=50, step=0.5, suggest=lambda c: 5.0),
+            Param("end_speed", "Highest flow", "float", "mm³/s", min=2, max=60, step=0.5, suggest=lambda c: 15.0),
+            Param("step", "Step", "float", "mm³/s", min=0.5, max=10, step=0.5, suggest=lambda c: 1.0),
+        ],
+        results=[Field("best", "Highest good flow", "level", "mm³/s")],
+        levels=lambda p: frange(float(p["start_speed"]), float(p["end_speed"]), float(p["step"])),
+        compute=c_best("max_volumetric_speed_mm3_s", "mm³/s", flow_extra),
+        file_params=lambda p: "%g-%gmm3s" % (float(p["start_speed"]), float(p["end_speed"])),
+        audit={"no_air": True},
+    ),
+    Step(
+        "overhang",
+        "Overhangs",
+        "print",
+        tool="overhang_cli",
+        short="overhang-test",
+        why="How steep can a wall lean out before it needs support? Fan and temperature decide.",
+        how=[
+            "Print without supports.",
+            "Pick the steepest angle that is still clean underneath.",
+            "If overhangs droop early, raise the fan or lower the temperature and print again.",
+        ],
+        params=[
+            Param("angles", "Angles", "floats", "degrees from vertical", suggest=lambda c: "20,25,30,35,40,45,50,55,60,65,70")
+        ],
+        results=[Field("best", "Steepest clean angle", "level", "deg")],
+        levels=lambda p: nums(p["angles"]),
+        compute=c_overhang,
+        file_params=lambda p: "%g-%gdeg" % (min(nums(p["angles"])), max(nums(p["angles"]))),
+        audit={"no_air": True},
+    ),
+    Step(
+        "real_print",
+        "A real print",
+        "measure",
+        why="All settings together on a real model show what still needs work.",
+        how=[
+            "Slice a detailed model of your own with all the settings found here.",
+            "Look for strings, gaps, rough overhangs or weak spots and go back to that step.",
+        ],
+        results=[Field("notes", "Notes", "text")],
+        compute=c_notes,
+    ),
+    # ---- extra tests of filament-calibrator (not in the guide)
+    Step(
+        "cooling",
+        "Cooling (fan speed)",
+        "print",
+        tool="cooling_cli",
+        short="cooling-test",
+        extra=True,
+        why="More fan gives cleaner overhangs and bridges but weaker layers.",
+        how=["The fan speed changes level by level.", "Pick the lowest fan speed with clean overhangs."],
+        params=[
+            Param("start_fan", "Lowest fan", "int", "%", min=0, max=100, suggest=lambda c: 0),
+            Param("end_fan", "Highest fan", "int", "%", min=0, max=100, suggest=lambda c: 100),
+            Param("fan_step", "Step", "int", "%", min=5, max=50, suggest=lambda c: 10),
+        ],
+        results=[Field("best", "Best fan speed", "level", "%")],
+        levels=lambda p: frange(float(p["start_fan"]), float(p["end_fan"]), float(p["fan_step"])),
+        compute=c_best("fan_percent", "%"),
+        file_params=lambda p: "%s-%spct" % (p["start_fan"], p["end_fan"]),
+    ),
+    Step(
+        "shrinkage",
+        "Shrinkage (size per axis)",
+        "print",
+        tool="shrinkage_cli",
+        short="shrinkage-test",
+        extra=True,
+        why="Plastic shrinks as it cools. Measuring long arms shows the scale to apply per axis.",
+        how=["Print the cross.", "Measure the X, Y and Z arms end to end."],
+        params=[Param("arm_length", "Arm length", "float", "mm", min=50, max=200, suggest=lambda c: 100.0)],
+        results=[
+            Field("arm_mm", "Arm length printed", "float", "mm"),
+            Field("x_mm", "X measured", "float", "mm"),
+            Field("y_mm", "Y measured", "float", "mm"),
+            Field("z_mm", "Z measured", "float", "mm"),
+        ],
+        compute=c_shrink,
+        file_params=lambda p: "%gmm" % float(p["arm_length"]),
+    ),
+    Step(
+        "tolerance",
+        "Holes and pegs",
+        "print",
+        tool="tolerance_cli",
+        short="tolerance-test",
+        extra=True,
+        why="Holes print smaller and pegs bigger than drawn. The offset tells you how much to add.",
+        how=["Print the plate with holes and pegs.", "Measure every hole and peg in the order of the nominal sizes."],
+        params=[Param("diameters", "Diameters", "floats", "mm", suggest=lambda c: "3,5,8,10,12,15")],
+        results=[
+            Field("nominal", "Nominal sizes", "floats", "mm"),
+            Field("holes", "Holes measured", "floats", "mm"),
+            Field("pegs", "Pegs measured", "floats", "mm"),
+        ],
+        compute=c_tolerance,
+        file_params=lambda p: "%g-%gmm" % (min(nums(p["diameters"])), max(nums(p["diameters"]))),
+    ),
+    Step(
+        "bridging",
+        "Bridges",
+        "print",
+        tool="bridge_cli",
+        short="bridging-test",
+        extra=True,
+        why="How far can a line span between two supports before it sags?",
+        how=["Print the pillars with bridges.", "Pick the longest bridge that is still flat underneath."],
+        params=[
+            Param(
+                "spans",
+                "Spans",
+                "floats",
+                "mm",
+                help="all spans side by side must fit on the bed",
+                suggest=lambda c: "10,20,30,40,50,60" if c["printer"].bed_x >= 320 else "10,20,30,40",
+            )
+        ],
+        results=[Field("best", "Longest good bridge", "level", "mm")],
+        levels=lambda p: nums(p["spans"]),
+        compute=c_best("max_bridge_mm", "mm"),
+        file_params=lambda p: "%g-%gmm" % (min(nums(p["spans"])), max(nums(p["spans"]))),
+        audit={"bridge_max": 200.0, "no_air": True},
+    ),
+]
+BY_ID = {s.id: s for s in STEPS}
