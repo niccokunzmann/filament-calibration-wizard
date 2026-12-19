@@ -22,7 +22,7 @@ from pathlib import Path
 from gcode_audit import audit
 from gcode_audit.keepout import check_keepout
 
-from . import estimate
+from . import estimate, store
 from . import steps as S
 from .store import data_dir, slug
 
@@ -35,13 +35,57 @@ _procs: dict[str, subprocess.Popen] = {}  # running test-print tools, so a job c
 _lock = threading.Lock()
 
 
-def context(project: dict, printer) -> dict:
-    """What the suggestions and computations may use: earlier settings, printer, project."""
-    settings = {}
+def records(project: dict) -> dict:
+    """The step records of a calibration: from its printer, its filament or itself (steps.scope)."""
+    own = {"both": project.get("steps") or {}}
+    for scope, kind, key in (("printer", "my-printers", "printer_id"), ("filament", "filaments", "filament_id")):
+        try:
+            own[scope] = store.get_item(kind, project.get(key) or "").get("steps") or {}
+        except KeyError:
+            own[scope] = {}
+    return {st.id: own[S.scope(st.id)].get(st.id) or {} for st in S.STEPS}
+
+
+def _settings(recs: dict) -> dict:
+    out = {}
     for st in S.STEPS:
-        rec = project.get("steps", {}).get(st.id) or {}
-        settings.update((rec.get("computed") or {}).get("settings") or {})
-    return {"project": project, "printer": printer, "settings": settings}
+        out.update(((recs.get(st.id) or {}).get("computed") or {}).get("settings") or {})
+    return out
+
+
+def context(project: dict, printer) -> dict:
+    """What the suggestions and computations may use: earlier settings, printer, project.
+
+    settings: what this calibration found, on top of starting values from related calibrations
+    (other filaments of the same type on this printer, then this filament on other printers).
+    own: only what this calibration (with its printer and filament) found."""
+    own = _settings(records(project))
+    start, sources = {}, {}
+    others = [p for p in store.list_projects() if p.get("id") != project.get("id")]
+    related = [
+        (p, "the same type on this printer")
+        for p in others
+        if p.get("printer_id") == project.get("printer_id")
+        and (p.get("type") or "") == (project.get("type") or "")
+        and p.get("filament_id") != project.get("filament_id")
+    ]
+    related += [
+        (p, "this filament on another printer")
+        for p in others
+        if p.get("filament_id")
+        and p.get("filament_id") == project.get("filament_id")
+        and p.get("printer_id") != project.get("printer_id")
+    ]
+    for p, why in related:
+        for k, v in _settings({sid: (p.get("steps") or {}).get(sid) or {} for sid in (p.get("steps") or {})}).items():
+            start[k], sources[k] = v, "%s (%s)" % (p.get("name") or p["id"], why)
+    return {
+        "project": project,
+        "printer": printer,
+        "settings": {**start, **own},
+        "own": own,
+        "start_sources": {k: v for k, v in sources.items() if k not in own},
+    }
 
 
 def clean_params(step: S.Step, raw: dict, ctx: dict) -> dict:

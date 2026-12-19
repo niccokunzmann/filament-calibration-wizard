@@ -217,29 +217,52 @@ def t_printers(api, a):
     return api.call("GET", "/api/printers")
 
 
-@tool("list_projects", "The filaments being calibrated, with how many steps are done.", _obj({}))
+@tool(
+    "list_my_printers",
+    "The person's own printers (name and model) with the machine settings found (E-steps) and their calibrations.",
+    _obj({}),
+)
+def t_my_printers(api, a):
+    return api.call("GET", "/api/my-printers")
+
+
+@tool(
+    "list_filaments",
+    "The person's filaments with the filament settings found (diameter) and the printers each is calibrated on.",
+    _obj({}),
+)
+def t_filaments(api, a):
+    return api.call("GET", "/api/filaments")
+
+
+@tool("list_projects", "The calibrations (one filament on one printer), with how many steps are done.", _obj({}))
 def t_projects(api, a):
     return api.call("GET", "/api/projects")
 
 
 @tool(
     "create_project",
-    "Start calibrating a new filament.",
+    "Start calibrating a filament on a printer. Use filament_id for a filament the person already has (list_filaments)"
+    " or name and type for a new one; printer_id for one of their printers (list_my_printers) or printer (a model"
+    " from list_printers: their first printer of that model, or a new one).",
     _obj(
         {
-            "name": {"type": "string", "description": "a name the person recognises, e.g. 'Walnut wood PLA'"},
+            "filament_id": {"type": "string", "description": "an existing filament from list_filaments"},
+            "printer_id": {"type": "string", "description": "one of the person's printers from list_my_printers"},
+            "name": {"type": "string", "description": "a new filament: a name the person recognises, e.g. 'Walnut wood PLA'"},
             "type": {"type": "string", "description": "material: PLA, PETG, ABS, ASA, TPU, PA or PC"},
-            "printer": {"type": "string", "description": "printer id from list_printers"},
+            "printer": {"type": "string", "description": "printer model id from list_printers"},
             "brand": {"type": "string"},
             "color": {"type": "string"},
             "link": {"type": "string", "description": "shop page of the filament"},
         },
-        ["name", "type", "printer"],
+        [],
     ),
     read_only=False,
 )
 def t_create(api, a):
-    body = {k: str(a[k])[:200] for k in ("name", "type", "printer", "brand", "color", "link") if a.get(k)}
+    keys = ("filament_id", "printer_id", "name", "type", "printer", "brand", "color", "link")
+    body = {k: str(a[k])[:200] for k in keys if a.get(k)}
     return api.call("POST", "/api/projects", body)
 
 

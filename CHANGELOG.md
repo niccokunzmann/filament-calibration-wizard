@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Printers, filaments and calibrations are separate. The E-steps belong to your printer (done once for
+  every filament on it), the diameter to the filament (the same on every printer), and everything else
+  to the filament on that printer. A new calibration starts from what similar ones found: other
+  filaments of the same type on this printer, then this filament on your other printers. The step
+  table shows what each step applies to. Older calibrations are converted when they are opened.
 - The list of steps is a table: number, step, kind, time and filament, what it improves and status line up.
   The "improves" tags and the done mark are no longer green.
 - The Docker Compose web version is removed for now: the app is a desktop app (Flatpak).

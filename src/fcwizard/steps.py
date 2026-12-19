@@ -997,4 +997,14 @@ STEPS: list[Step] = [
         audit={"bridge_max": 200.0, "no_air": True},
     ),
 ]
+# What a step's result belongs to. The printer: the same for every filament on it (E-steps).
+# The filament: the same on every printer (diameter, strictly per spool). Everything else depends on
+# both (a printer's thermometer, Bowden or direct drive, hot end and fan duct meet the filament).
+SCOPE = {"esteps": "printer", "diameter": "filament"}
+
+
+def scope(sid: str) -> str:
+    return SCOPE.get(sid, "both")
+
+
 BY_ID = {s.id: s for s in STEPS}

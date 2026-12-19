@@ -89,3 +89,60 @@ def test_settings_cancel_ui(tmp_path):
     assert c.get("/static/licenses.json").json()["packages"]
     names = [p["id"] for p in c.get("/api/printers").json()]
     assert names[0] == "anycubic-vyper" and len(names) > 5  # tested first
+
+
+def test_printer_filament_split(tmp_path):
+    """E-steps belong to the printer, the diameter to the filament, the rest to both together."""
+    c = client(tmp_path)
+    a = c.post("/api/projects", json={"name": "Walnut", "type": "PLA", "printer": "anycubic-vyper"}).json()
+    c.put(
+        "/api/projects/%s/steps/esteps" % a["id"],
+        json={"current_esteps": "93", "mark_mm": "120", "remaining_mm": "23", "extruded_mm": "100"},
+    )
+    c.put(
+        "/api/projects/%s/steps/diameter" % a["id"], json={"d1": "1.74", "d2": "1.74", "d3": "1.74", "d4": "1.74", "d5": "1.74"}
+    )
+    c.put("/api/projects/%s/steps/temperature" % a["id"], json={"best": "195"})
+    # another filament on the same printer: E-steps done already, diameter and temperature not
+    b = c.post("/api/projects", json={"name": "Black", "type": "PLA", "printer_id": a["printer_id"]}).json()
+    status = {s["id"]: (s["status"], s["scope"]) for s in b["step_list"]}
+    assert status["esteps"] == ("done", "printer")
+    assert status["diameter"] == ("todo", "filament") and status["temperature"][0] == "todo"
+    assert b["start_sources"]["nozzle_temperature"].startswith("Walnut")  # a starting value, not a result
+    assert "nozzle_temperature" not in b["settings"]
+    # the same filament on a second printer: diameter done, temperature starts from the first printer
+    pr2 = c.post("/api/my-printers", json={"name": "Second Vyper", "model": "anycubic-vyper"}).json()
+    d = c.post("/api/projects", json={"filament_id": a["filament_id"], "printer_id": pr2["id"]}).json()
+    status = {s["id"]: s["status"] for s in d["step_list"]}
+    assert status["diameter"] == "done" and status["esteps"] == "todo" and status["temperature"] == "todo"
+    assert d["settings"]["filament_diameter"] == 1.74 and "nozzle_temperature" in d["start_sources"]
+    assert c.post("/api/projects", json={"filament_id": a["filament_id"], "printer_id": pr2["id"]}).status_code == 400
+    names = {p["name"]: p for p in c.get("/api/my-printers").json()}
+    assert len(names["Second Vyper"]["calibrations"]) == 1 and names["Anycubic Vyper"]["settings"]
+    fils = {f["name"]: f for f in c.get("/api/filaments").json()}
+    assert len(fils["Walnut"]["calibrations"]) == 2
+
+
+def test_old_projects_are_migrated(tmp_path):
+    import yaml
+
+    c = client(tmp_path)
+    (tmp_path / "projects").mkdir(parents=True, exist_ok=True)
+    old = {
+        "id": "old",
+        "created": "2026-01-01T00:00:00",
+        "name": "Old",
+        "type": "PLA",
+        "printer": "anycubic-vyper",
+        "steps": {
+            "esteps": {"status": "done", "computed": {"settings": {"e_steps": 95.0}}},
+            "temperature": {"status": "done", "computed": {"settings": {"nozzle_temperature": 200}}},
+        },
+    }
+    (tmp_path / "projects" / "old.yaml").write_text(yaml.safe_dump(old))
+    p = c.get("/api/projects/old").json()
+    assert p["printer_id"] and p["filament_id"]
+    assert {s["id"]: s["status"] for s in p["step_list"]}["esteps"] == "done"
+    assert p["settings"] == {"e_steps": 95.0, "nozzle_temperature": 200}
+    saved = yaml.safe_load((tmp_path / "projects" / "old.yaml").read_text())
+    assert "esteps" not in saved["steps"] and "temperature" in saved["steps"]

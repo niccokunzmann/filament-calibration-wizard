@@ -26,33 +26,66 @@ function fail(e) { main.innerHTML = `<div class="card bad">${esc(e.message || e)
 // ------------------------------------------------------------------ home: filaments
 async function home() {
   setCrumbs([]);
-  const [projects, printers, info] = await Promise.all([api("/projects"), api("/printers"), api("/info")]);
+  const [projects, printers, mine, fils, info] = await Promise.all([api("/projects"), api("/printers"), api("/my-printers"), api("/filaments"), api("/info")]);
   document.getElementById("version").textContent = "Version " + info.version;
+  const settingsText = (s) => Object.entries(s).map(([k, v]) => `${k.replaceAll("_", " ")} ${v}`).join(" · ");
+  const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
   main.innerHTML = `
     <h1>Calibrate a filament</h1>
     <p>Every new filament (brand, type, even colour) prints a little differently. This walks you through
     the guide step by step: measure, print a small test, look at it, enter what you see, and get the slicer
     settings at the end. Every G-code is checked by a safety audit before you can download it.</p>
-    <div class="card"><h2>New filament</h2>
+    <p class="muted">Settings belong to different things: the <b>printer</b> (E-steps, done once per printer), the
+    <b>filament</b> (its diameter, the same on every printer), and the <b>filament on this printer</b> (temperature,
+    flow, retraction and the rest). A new filament on a calibrated printer skips the printer steps, and
+    starts from what similar calibrations found.</p>
+    <div class="card"><h2>New calibration</h2>
       <form id="new" class="grid">
-        <div><label>Name</label><input name="name" required placeholder="Geeetech Wood PLA walnut"></div>
-        <div><label>Brand</label><input name="brand"></div>
-        <div><label>Type</label><select name="type">${info.filament_types.map((t) => `<option>${esc(t)}</option>`).join("")}</select></div>
-        <div><label>Colour</label><input name="color"></div>
-        <div><label>Printer</label><select name="printer">${printers.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.tested ? "" : " (not tested yet)"}</option>`).join("")}</select>
-          <small class="muted">Printer missing? <a href="https://github.com/niccokunzmann/filament-calibration-wizard/issues/new?title=Please+add+my+printer%3A+">Ask for it</a></small></div>
-        <div><label>Link (shop, data sheet)</label><input name="link" type="url"></div>
+        <div><label>Printer</label><select name="printer_id" id="printer_id">
+          ${mine.map((p) => opt(p.id, p.name + (p.name !== p.model_name ? " (" + p.model_name + ")" : ""))).join("")}
+          <option value="">+ add a printer …</option></select></div>
+        <div id="newprinter" hidden><label>Printer model</label><select name="printer">${printers.map((p) => opt(p.id, p.name + (p.tested ? "" : " (not tested yet)"))).join("")}</select>
+          <small class="muted">Missing? <a href="https://github.com/niccokunzmann/filament-calibration-wizard/issues/new?title=Please+add+my+printer%3A+">Ask for it</a></small></div>
+        <div id="newprintername" hidden><label>Name of your printer</label><input name="printer_name" placeholder="Vyper in the workshop"></div>
+        <div><label>Filament</label><select name="filament_id" id="filament_id">
+          ${fils.map((f) => opt(f.id, f.name + " (" + f.type + ")")).join("")}
+          <option value="">+ new filament …</option></select></div>
+        <div class="newfil"><label>Name</label><input name="name" placeholder="Geeetech Wood PLA walnut"></div>
+        <div class="newfil"><label>Brand</label><input name="brand"></div>
+        <div class="newfil"><label>Type</label><select name="type">${info.filament_types.map((t) => `<option>${esc(t)}</option>`).join("")}</select></div>
+        <div class="newfil"><label>Colour</label><input name="color"></div>
+        <div class="newfil"><label>Link (shop, data sheet)</label><input name="link" type="url"></div>
         <div><label>&nbsp;</label><button>Start</button></div>
       </form></div>
-    <h2>Your filaments</h2>
+    <h2>Your calibrations</h2>
     ${projects.length ? "" : '<p class="muted">None yet.</p>'}
     <div class="grid">${projects.map((p) => `<a class="card" href="#/f/${esc(p.id)}" style="text-decoration:none;color:inherit">
-      <b>${esc(p.name)}</b><br><span class="muted">${esc(p.type)} ${esc(p.color || "")} · ${esc(p.printer)}</span><br>
-      <span class="badge ${p.done ? "started" : ""}">${p.done} steps done</span></a>`).join("")}</div>`;
-  document.getElementById("new").onsubmit = async (ev) => {
+      <b>${esc(p.name)}</b><br><span class="muted">${esc(p.type)} ${esc(p.color || "")} on ${esc(p.printer_name || p.printer)}</span><br>
+      <span class="badge ${p.done ? "started" : ""}">${p.done} steps done</span></a>`).join("")}</div>
+    ${mine.length ? `<h2>Your printers</h2><table class="plain">${mine.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.model_name)}</span></td>
+      <td>${esc(settingsText(p.settings)) || '<span class="muted">nothing found yet</span>'}</td><td class="muted">${p.calibrations.length} filament(s)</td></tr>`).join("")}</table>` : ""}
+    ${fils.length ? `<h2>Your filaments</h2><table class="plain">${fils.map((f) => `<tr><td><b>${esc(f.name)}</b><br><span class="muted">${esc(f.type)} ${esc(f.color || "")}</span></td>
+      <td>${esc(settingsText(f.settings)) || '<span class="muted">nothing found yet</span>'}</td>
+      <td class="muted">on ${f.calibrations.map((c) => `<a href="#/f/${esc(c.id)}">${esc(c.printer_name || "?")}</a>`).join(", ")}</td></tr>`).join("")}</table>` : ""}`;
+  const form = document.getElementById("new");
+  const sync = () => {
+    const newPrinter = !form.printer_id.value, newFil = !form.filament_id.value;
+    document.getElementById("newprinter").hidden = document.getElementById("newprintername").hidden = !newPrinter;
+    for (const el of form.querySelectorAll(".newfil")) el.hidden = !newFil;
+    form.name.required = newFil;
+  };
+  form.printer_id.onchange = form.filament_id.onchange = sync;
+  sync();
+  form.onsubmit = async (ev) => {
     ev.preventDefault();
     try {
-      const p = await api("/projects", {method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(ev.target)))});
+      const data = Object.fromEntries(new FormData(form));
+      if (!data.printer_id) {
+        const pr = await api("/my-printers", {method: "POST", body: JSON.stringify({model: data.printer, name: data.printer_name})});
+        data.printer_id = pr.id;
+      }
+      if (data.filament_id) for (const k of ["name", "brand", "type", "color", "link"]) delete data[k];
+      const p = await api("/projects", {method: "POST", body: JSON.stringify(data)});
       location.hash = "#/f/" + p.id;
     } catch (e) { await ask(e.message, {ok: "OK", cancel: null}); }
   };
@@ -67,16 +100,17 @@ async function project(pid) {
   const item = (s, i) => `<tr class="${s.status}"><td class="num">${i}</td>
       <td class="title"><a href="#/f/${esc(pid)}/${s.id}">${esc(s.title)}</a>${s.optional ? ' <span class="muted">(optional)</span>' : ""}</td>
       <td class="kind">${s.kind === "print" ? "test print" : "measure"}</td>
+      <td class="scope">${esc(s.scope)}</td>
       <td class="est" title="estimated at the suggested settings">${s.estimate ? esc(estText(s.estimate)) : ""}</td>
       <td class="gains">${esc((s.gains || []).join(" · "))}</td>
       <td class="status"><span class="badge ${s.status}">${s.status === "todo" ? "to do" : s.status === "done" ? "✓ done" : s.status}</span></td></tr>`;
-  const table = (list, num) => `<table class="steps"><colgroup><col class="c-num"><col class="c-title"><col class="c-kind"><col class="c-est"><col class="c-gains"><col class="c-status"></colgroup>
-    <thead><tr><th></th><th>Step</th><th>Kind</th><th>Time · filament</th><th>Improves</th><th>Status</th></tr></thead>
+  const table = (list, num) => `<table class="steps"><colgroup><col class="c-num"><col class="c-title"><col class="c-kind"><col class="c-scope"><col class="c-est"><col class="c-gains"><col class="c-status"></colgroup>
+    <thead><tr><th></th><th>Step</th><th>Kind</th><th>Applies to</th><th>Time · filament</th><th>Improves</th><th>Status</th></tr></thead>
     <tbody>${list.map((s, i) => item(s, num(i))).join("")}</tbody></table>`;
   const settings = Object.entries(p.settings);
   main.innerHTML = `
     <h1>${esc(p.name)}</h1>
-    <p class="muted">${esc(p.brand || "")} ${esc(p.type)} ${esc(p.color || "")} on the ${esc(p.printer_profile.name)}
+    <p class="muted">${esc(p.brand || "")} ${esc(p.type)} ${esc(p.color || "")} on ${esc(p.my_printer?.name || p.printer_profile.name)}${p.my_printer?.name && p.my_printer.name !== p.printer_profile.name ? " (" + esc(p.printer_profile.name) + ")" : ""}
       ${p.link ? `· <a href="${esc(p.link)}" rel="noopener noreferrer">link</a>` : ""}</p>
     ${(() => {
       const sum = (list) => list.reduce((a, s) => ({minutes: a.minutes + (s.estimate?.minutes || 0), grams: a.grams + (s.estimate?.grams || 0)}), {minutes: 0, grams: 0});
@@ -85,6 +119,8 @@ async function project(pid) {
     })()}
     <h2>Steps</h2>${table(guide, (i) => i + 1)}
     <h2>More tests</h2>${table(extra, () => "+")}
+    ${Object.keys(p.start_sources || {}).length ? `<p class="muted">Suggested starting values come from ${esc([...new Set(Object.values(p.start_sources))].join("; "))}.</p>` : ""}
+    <p class="muted">"printer" steps are shared by every filament on this printer, "filament" steps by every printer with this filament.</p>
     <h2>Settings found so far</h2>
     ${settings.length ? `<table>${settings.map(([k, v]) => `<tr><td>${esc(k.replaceAll("_", " "))}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}
     <p class="row"><a class="button" href="/api/projects/${esc(pid)}/export.yaml">Download the profile (YAML)</a>
@@ -146,6 +182,7 @@ async function stepPage(pid, sid) {
   main.innerHTML = `
     <h1>${esc(st.title)}${st.optional ? ' <span class="muted">(optional)</span>' : ""}</h1>
     <p>${esc(st.why)}</p>
+    <p class="muted">Applies to: <b>${esc(st.scope)}</b>${st.scope === "printer" ? " (shared by every filament on " + esc(p.my_printer?.name || "this printer") + ")" : st.scope === "filament" ? " (shared by every printer with this filament)" : ""}.</p>
     ${st.tunes ? `<div class="card tunes"><h2>What this finds</h2>
       <p class="setting">${esc(st.tunes.setting)}</p>
       <p>${st.tunes.gains.map((g) => `<span class="gain">${esc(g)}</span>`).join(" ")}</p>

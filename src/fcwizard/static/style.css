@@ -28,12 +28,13 @@ table.steps tr:last-child td { border-bottom: 0; }
 table.steps td.title a { color: var(--fg); text-decoration: none; font-weight: 500; }
 table.steps td.title a:hover { text-decoration: underline; }
 table.steps td.num { display: table-cell; width: auto; height: auto; border-radius: 0; background: none; color: var(--muted); font-weight: 600; text-align: right; }
-table.steps td.kind, table.steps td.est, table.steps td.gains { font-size: .85rem; color: var(--muted); }
+table.steps td.kind, table.steps td.scope, table.steps td.est, table.steps td.gains { font-size: .85rem; color: var(--muted); }
 table.steps td.est { white-space: nowrap; }
-table.steps .c-num { width: 2.2rem; } table.steps .c-kind { width: 6.5rem; } table.steps .c-est { width: 9rem; }
-table.steps .c-gains { width: 30%; } table.steps .c-status { width: 6rem; }
-@media (max-width: 700px) { table.steps .c-gains, table.steps td.gains, table.steps th:nth-child(5),
+table.steps .c-num { width: 2.2rem; } table.steps .c-kind { width: 6rem; } table.steps .c-scope { width: 8.5rem; } table.steps .c-est { width: 9rem; }
+table.steps .c-gains { width: 24%; } table.steps .c-status { width: 6rem; }
+@media (max-width: 700px) { table.steps .c-gains, table.steps td.gains, table.steps th:nth-child(6),
   table.steps .c-kind, table.steps td.kind, table.steps th:nth-child(3) { display: none; } }
+table.plain { width: 100%; border-collapse: collapse; } table.plain td { padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .badge { font-size: .75rem; padding: .1rem .5rem; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .badge.done { color: var(--fg); border-color: var(--fg); }
 .badge.started { border-color: var(--accent); color: var(--accent); }

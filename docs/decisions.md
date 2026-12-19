@@ -4,6 +4,10 @@
 
 Decisions that are not obvious from the code, newest first, with the reason.
 
+## 2026-12-19 — printer, filament, calibration
+
+- **Three owners for settings** (user: "some settings are valid by printer … some depend only on the filament … some on both"). E-steps → printer, diameter → filament (strictly per spool, but kept per filament), all test prints → filament on printer: a printer's thermometer, Bowden or direct drive, hot end and fan duct change temperature, retraction, flow, overhangs and fits. Starting values (not results) come from other filaments of the same type on the same printer, then the same filament on other printers. Own printers live in `data/my-printers/` because `data/printers/` already holds user printer models.
+
 ## 2026-12-19 — desktop only
 
 - **Docker removed for now** (user: "for now, remove docker from the filament app"; 2026-12-19): the app ships as a desktop Flatpak only. Dockerfile, compose.yaml, the CI image job and the README section are gone; test prints and `make estimates` run in the installed Flatpak (it has PrusaSlicer). The tollbooth bot protection stays in the code, off by default, for serving `make run` on a network later.

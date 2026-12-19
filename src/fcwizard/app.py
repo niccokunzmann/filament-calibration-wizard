@@ -47,9 +47,33 @@ def _printer(pid: str):
 
 def _project(pid: str) -> dict:
     try:
-        return store.get(pid)
+        project = store.get(pid)
     except KeyError:
         raise HTTPException(404, "no such filament") from None
+    return store.migrate(project, S.scope, lambda m: PRINTERS[m].name if m in PRINTERS else m)
+
+
+def _owner(project: dict, sid: str) -> tuple[str, dict]:
+    """Where a step's record lives: the printer, the filament or the calibration itself."""
+    scope = S.scope(sid)
+    if scope == "both":
+        return "projects", project
+    kind, key = ("my-printers", "printer_id") if scope == "printer" else ("filaments", "filament_id")
+    try:
+        return kind, store.get_item(kind, project.get(key) or "")
+    except KeyError:
+        raise HTTPException(409, "the %s of this calibration is missing" % scope) from None
+
+
+SCOPE_LABEL = {"printer": "printer", "filament": "filament", "both": "printer + filament"}
+
+
+def _named(kind: str, iid: str) -> dict:
+    try:
+        obj = store.get_item(kind, iid or "")
+    except KeyError:
+        return {}
+    return {k: v for k, v in obj.items() if k != "steps"}
 
 
 def _step(sid: str) -> S.Step:
@@ -61,9 +85,13 @@ def _step(sid: str) -> S.Step:
 def _view(project: dict) -> dict:
     pr = _printer(project["printer"])
     ctx = runner.context(project, pr)
+    recs = runner.records(project)
     out = dict(project)
     out["printer_profile"] = pr.public()
-    out["settings"] = ctx["settings"]
+    out["settings"] = ctx["own"]
+    out["start_sources"] = ctx["start_sources"]
+    out["my_printer"] = _named("my-printers", project.get("printer_id"))
+    out["filament"] = _named("filaments", project.get("filament_id"))
     out["step_list"] = [
         {
             "id": s.id,
@@ -73,7 +101,8 @@ def _view(project: dict) -> dict:
             "extra": s.extra,
             "gains": S.TUNES[s.id].gains if s.id in S.TUNES else [],
             "estimate": S.ESTIMATES.get(pr.id, {}).get(s.id),
-            "status": (project.get("steps", {}).get(s.id) or {}).get("status", "todo"),
+            "scope": SCOPE_LABEL[S.scope(s.id)],
+            "status": (recs.get(s.id) or {}).get("status", "todo"),
         }
         for s in S.STEPS
     ]
@@ -108,19 +137,84 @@ def list_printers():
 
 @app.get("/api/projects")
 def list_projects():
-    return [
-        {k: p.get(k) for k in ("id", "name", "brand", "type", "color", "printer", "created")}
-        | {"done": sum(1 for s in (p.get("steps") or {}).values() if s.get("status") == "done")}
+    out = []
+    for p in store.list_projects():
+        recs = runner.records(p)
+        out.append(
+            {k: p.get(k) for k in ("id", "name", "brand", "type", "color", "printer", "printer_id", "filament_id", "created")}
+            | {
+                "printer_name": _named("my-printers", p.get("printer_id")).get("name") or p.get("printer"),
+                "done": sum(1 for s in recs.values() if s.get("status") == "done"),
+            }
+        )
+    return out
+
+
+def _with_settings(kind: str, obj: dict) -> dict:
+    recs = obj.get("steps") or {}
+    found = {}
+    for st in S.STEPS:
+        found.update(((recs.get(st.id) or {}).get("computed") or {}).get("settings") or {})
+    key = "printer_id" if kind == "my-printers" else "filament_id"
+    cals = [
+        {
+            "id": p["id"],
+            "name": p.get("name"),
+            "printer_name": _named("my-printers", p.get("printer_id")).get("name"),
+            "filament_name": _named("filaments", p.get("filament_id")).get("name"),
+        }
         for p in store.list_projects()
+        if p.get(key) == obj["id"]
     ]
+    return {k: v for k, v in obj.items() if k != "steps"} | {"settings": found, "calibrations": cals}
+
+
+@app.get("/api/my-printers")
+def my_printers():
+    """Your printers (a name and a model): what was found for the machine, and its calibrations."""
+    return [
+        _with_settings("my-printers", p)
+        | {"model_name": PRINTERS[p["model"]].name if p.get("model") in PRINTERS else p.get("model")}
+        for p in store.items("my-printers")
+    ]
+
+
+@app.post("/api/my-printers")
+def add_printer(data: dict = Body(...)):
+    _printer(data.get("model") or "")
+    return store.create_printer(str(data.get("name") or "").strip() or PRINTERS[data["model"]].name, data["model"])
+
+
+@app.get("/api/filaments")
+def filaments():
+    """Your filaments: what was found for the filament itself, and on which printers it is calibrated."""
+    return [_with_settings("filaments", f) for f in store.items("filaments")]
 
 
 @app.post("/api/projects")
 def create_project(data: dict = Body(...)):
-    if not (data.get("name") or "").strip():
+    filament = printer = None
+    if data.get("filament_id"):
+        try:
+            filament = store.get_item("filaments", str(data["filament_id"]))
+        except KeyError:
+            raise HTTPException(400, "unknown filament") from None
+    elif not (data.get("name") or "").strip():
         raise HTTPException(400, "the filament needs a name")
-    _printer(data.get("printer") or "")
-    return _view(store.create(data))
+    if data.get("printer_id"):
+        try:
+            printer = store.get_item("my-printers", str(data["printer_id"]))
+        except KeyError:
+            raise HTTPException(400, "unknown printer") from None
+    else:
+        _printer(data.get("printer") or "")
+        printer = store.printer_for_model(data["printer"], PRINTERS[data["printer"]].name)
+    _printer(printer.get("model") or "")
+    if filament and any(
+        p.get("filament_id") == filament["id"] and p.get("printer_id") == printer["id"] for p in store.list_projects()
+    ):
+        raise HTTPException(400, "this filament is already being calibrated on this printer")
+    return _view(store.create(data, filament, printer))
 
 
 @app.get("/api/projects/{pid}")
@@ -139,7 +233,7 @@ def delete_project(pid: str):
 def get_step(pid: str, sid: str):
     project, step = _project(pid), _step(sid)
     ctx = runner.context(project, _printer(project["printer"]))
-    rec = (project.get("steps") or {}).get(sid) or {}
+    rec = runner.records(project).get(sid) or {}
     jobs = []
     for jid in rec.get("jobs", [])[-5:]:
         try:
@@ -152,14 +246,16 @@ def get_step(pid: str, sid: str):
         out["warning"] = (
             "The %s's stock firmware has no Linear Advance: skip this step unless you installed firmware with it." % pr.name
         )
-    return {"step": out, "record": rec, "jobs": jobs}
+    out["scope"] = SCOPE_LABEL[S.scope(sid)]
+    return {"step": out, "record": rec, "jobs": jobs, "start_sources": ctx["start_sources"]}
 
 
 @app.put("/api/projects/{pid}/steps/{sid}")
 def save_results(pid: str, sid: str, results: dict = Body(...)):
     project, step = _project(pid), _step(sid)
     pr = _printer(project["printer"])
-    rec = project.setdefault("steps", {}).setdefault(sid, {})
+    kind, owner = _owner(project, sid)
+    rec = owner.setdefault("steps", {}).setdefault(sid, {})
     allowed = {f.name for f in step.results}
     rec["results"] = {k: v for k, v in results.items() if k in allowed}
     ctx = runner.context(project, pr)
@@ -173,8 +269,8 @@ def save_results(pid: str, sid: str, results: dict = Body(...)):
         "done" if (rec["computed"].get("settings") or (step.id == "real_print" and rec["results"].get("notes"))) else "started"
     )
     rec["updated"] = datetime.datetime.now().isoformat(timespec="seconds")
-    store.save(project)
-    return {"record": rec, "project": _view(project)}
+    store.save_item(kind, owner)
+    return {"record": rec, "project": _view(store.get(pid))}
 
 
 @app.post("/api/projects/{pid}/steps/{sid}/generate")
@@ -187,10 +283,12 @@ def generate(pid: str, sid: str, params: dict = Body(...)):
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     for s in [sid] + list(step.parts):  # a plate's print also shows on each part's page, to measure there
-        rec = project.setdefault("steps", {}).setdefault(s, {})
+        project = store.get(pid)
+        kind, owner = _owner(project, s)
+        rec = owner.setdefault("steps", {}).setdefault(s, {})
         rec.setdefault("jobs", []).append(job["id"])
         rec.setdefault("status", "started")
-    store.save(project)
+        store.save_item(kind, owner)
     return job
 
 
@@ -287,13 +385,19 @@ def export(pid: str):
     doc = {
         "filament": {k: v.get(k) for k in ("name", "brand", "type", "color", "link")},
         "printer": v["printer"],
+        "my_printer": v["my_printer"].get("name"),
+        "settings_by_owner": {
+            "printer": _with_settings("my-printers", store.get_item("my-printers", v["printer_id"]))["settings"],
+            "filament": _with_settings("filaments", store.get_item("filaments", v["filament_id"]))["settings"],
+        },
         "exported": datetime.date.today().isoformat(),
         "settings": s,
         "prusaslicer": {SLICER_NAMES[k][0]: val for k, val in s.items() if k in SLICER_NAMES and SLICER_NAMES[k][0]},
         "cura": {SLICER_NAMES[k][1]: val for k, val in s.items() if k in SLICER_NAMES and SLICER_NAMES[k][1]},
         "steps": {
             sid: {"results": r.get("results"), "summary": (r.get("computed") or {}).get("summary")}
-            for sid, r in (v.get("steps") or {}).items()
+            for sid, r in runner.records(v).items()
+            if r
         },
     }
     return PlainTextResponse(
