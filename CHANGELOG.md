@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The list of steps is a table: number, step, kind, time and filament, what it improves and status line up.
+  The "improves" tags and the done mark are no longer green.
 - The Docker Compose web version is removed for now: the app is a desktop app (Flatpak).
 - Press-fit test (optional): a wedge slides into a tapered slot; the scale on top shows how much
   tighter or looser your printer makes parts that slot together, and the app gives the gap for a

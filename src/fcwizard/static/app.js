@@ -63,12 +63,16 @@ async function project(pid) {
   const p = await api("/projects/" + pid);
   setCrumbs([[p.name, null]]);
   const guide = p.step_list.filter((s) => !s.extra), extra = p.step_list.filter((s) => s.extra);
-  const item = (s, i) => `<li class="${s.status}"><span class="num">${i}</span>
-      <a href="#/f/${esc(pid)}/${s.id}">${esc(s.title)}${s.optional ? ' <span class="muted">(optional)</span>' : ""}</a>
-      <span class="badge">${s.kind === "print" ? "test print" : "measure"}</span>
-      ${s.estimate ? `<span class="est" title="estimated at the suggested settings">${esc(estText(s.estimate))}</span>` : ""}
-      ${(s.gains || []).map((g) => `<span class="gain">${esc(g)}</span>`).join("")}
-      <span class="badge ${s.status}">${s.status === "todo" ? "to do" : s.status}</span></li>`;
+  // One row per step; both tables share their column widths (style.css), so the columns line up.
+  const item = (s, i) => `<tr class="${s.status}"><td class="num">${i}</td>
+      <td class="title"><a href="#/f/${esc(pid)}/${s.id}">${esc(s.title)}</a>${s.optional ? ' <span class="muted">(optional)</span>' : ""}</td>
+      <td class="kind">${s.kind === "print" ? "test print" : "measure"}</td>
+      <td class="est" title="estimated at the suggested settings">${s.estimate ? esc(estText(s.estimate)) : ""}</td>
+      <td class="gains">${esc((s.gains || []).join(" · "))}</td>
+      <td class="status"><span class="badge ${s.status}">${s.status === "todo" ? "to do" : s.status === "done" ? "✓ done" : s.status}</span></td></tr>`;
+  const table = (list, num) => `<table class="steps"><colgroup><col class="c-num"><col class="c-title"><col class="c-kind"><col class="c-est"><col class="c-gains"><col class="c-status"></colgroup>
+    <thead><tr><th></th><th>Step</th><th>Kind</th><th>Time · filament</th><th>Improves</th><th>Status</th></tr></thead>
+    <tbody>${list.map((s, i) => item(s, num(i))).join("")}</tbody></table>`;
   const settings = Object.entries(p.settings);
   main.innerHTML = `
     <h1>${esc(p.name)}</h1>
@@ -79,8 +83,8 @@ async function project(pid) {
       const g = sum(guide.filter((s) => !s.optional)), x = sum(extra);
       return `<p class="muted">Test prints at the suggested settings: about <b>${esc(estText(g))}</b> for the steps${x.minutes ? `, ${esc(estText(x))} more for the extra tests` : ""}.</p>`;
     })()}
-    <h2>Steps</h2><ol class="steps">${guide.map((s, i) => item(s, i + 1)).join("")}</ol>
-    <h2>More tests</h2><ol class="steps">${extra.map((s, i) => item(s, "+")).join("")}</ol>
+    <h2>Steps</h2>${table(guide, (i) => i + 1)}
+    <h2>More tests</h2>${table(extra, () => "+")}
     <h2>Settings found so far</h2>
     ${settings.length ? `<table>${settings.map(([k, v]) => `<tr><td>${esc(k.replaceAll("_", " "))}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}
     <p class="row"><a class="button" href="/api/projects/${esc(pid)}/export.yaml">Download the profile (YAML)</a>
