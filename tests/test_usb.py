@@ -23,6 +23,15 @@ def connect(**kw):
     return u, fake
 
 
+def wait_result(p, seconds=60):
+    end = time.time() + seconds
+    while time.time() < end:
+        if p.status()["job"]["result"]:
+            return p.status()["job"]
+        time.sleep(0.05)
+    raise AssertionError("the print did not end")
+
+
 def test_checksum():
     assert usb.checksum("N3 T0") == 57  # the RepRap wiki example: N3 T0*57
 
@@ -56,22 +65,18 @@ def test_print_with_resend_and_stop(tmp_path):
     u, fake = connect(drop_line=10)
     p = u.need()
     p.print_file(g, "test")
-    for _ in range(200):
-        if p.status()["job"]["result"]:
-            break
-        time.sleep(0.05)
-    j = p.status()["job"]
+    j = wait_result(p)
     assert j["result"] == "done" and j["percent"] == 100.0 and j["now"] == "done" and j["z"] == 0.3
     assert fake.received.count("G1 X10 Y10 E0.1") == 200  # the broken line was sent again, once
     g.write_text("G1 X1 E0.1\n" * 5000)
+    fake.delay = 0.005  # now like a moving printer: the print takes about 25 s
     p.print_file(g, "long")
-    time.sleep(0.2)
+    time.sleep(0.3)
     p.pause()
     assert p.state == "paused"
+    done = p.status()["job"]["done"]
+    time.sleep(0.3)
+    assert p.status()["job"]["done"] <= done + 1  # nothing is sent while paused
     p.stop()
-    for _ in range(100):
-        if p.status()["job"]["result"]:
-            break
-        time.sleep(0.05)
-    assert p.status()["job"]["result"] == "stopped" and fake.temps["T"][1] == 0
+    assert wait_result(p)["result"] == "stopped" and fake.temps["T"][1] == 0
     assert p.state == "idle"

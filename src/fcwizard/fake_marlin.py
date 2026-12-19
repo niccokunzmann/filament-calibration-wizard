@@ -12,7 +12,7 @@ from .usb import checksum
 
 
 class FakeMarlin:
-    def __init__(self, esteps=93.0, fast=True, drop_line=None):
+    def __init__(self, esteps=93.0, fast=True, drop_line=None, delay=0.0):
         self.out: queue.Queue = queue.Queue()
         self.expect = 0
         self.esteps = esteps
@@ -20,6 +20,7 @@ class FakeMarlin:
         self.temps = {"T": [22.0, 0.0], "B": [21.0, 0.0]}
         self.fast = fast
         self.drop_line = drop_line  # pretend this line number arrived broken once
+        self.delay = delay  # seconds per command, like a printer that is moving
         self.received: list[str] = []
         self.e_total = 0.0
         self.out.put("start\n")
@@ -49,6 +50,8 @@ class FakeMarlin:
             )
             return
         self.expect += 1
+        if self.delay:
+            time.sleep(self.delay)
         self.received.append(cmd)
         self._put(self._answer(cmd))
 

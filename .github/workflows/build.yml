@@ -28,7 +28,7 @@ jobs:
         working-directory: filament-calibration-wizard
         run: |
           uv venv --python 3.12 .venv
-          VIRTUAL_ENV=.venv uv pip install -e ../gcode-audit -e . pytest httpx
+          VIRTUAL_ENV=.venv uv pip install -e . pytest httpx  # gcode-audit from ../gcode-audit (tool.uv.sources)
           uvx pre-commit run --all-files --show-diff-on-failure
           .venv/bin/python -m pytest -q tests/test_steps.py tests/test_api.py
       - name: Flatpak dependency list matches uv.lock
