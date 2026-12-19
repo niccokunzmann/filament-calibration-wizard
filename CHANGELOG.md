@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-19)
+
+- The download page shows the "Download on sloppack" badge.
 
 - Printers, filaments and calibrations are separate. The E-steps belong to your printer (done once for
   every filament on it), the diameter to the filament (the same on every printer), and everything else

@@ -74,6 +74,14 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-12-19">
+      <description>
+        <p>Your printers, filaments and calibrations are kept apart: E-steps once per printer, the diameter once per filament, and new calibrations start from similar ones. Combined test prints, a press-fit test, and the steps as a clear table.</p>
+        <p xml:lang="de">Drucker, Filamente und Kalibrierungen sind getrennt: E-Steps einmal pro Drucker, der Durchmesser einmal pro Filament, und neue Kalibrierungen starten mit Werten ähnlicher. Kombinierte Testdrucke, ein Presspassungstest und die Schritte als übersichtliche Tabelle.</p>
+        <p xml:lang="es">Impresoras, filamentos y calibraciones van por separado: los E-steps una vez por impresora, el diámetro una vez por filamento, y las calibraciones nuevas parten de otras parecidas. Impresiones de prueba combinadas, una prueba de ajuste a presión y los pasos en una tabla clara.</p>
+        <p xml:lang="fr">Imprimantes, filaments et calibrations sont séparés : les E-steps une fois par imprimante, le diamètre une fois par filament, et les nouvelles calibrations partent de calibrations semblables. Impressions de test combinées, un test d’emmanchement et les étapes dans un tableau clair.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-19">
       <description>
         <p>First release: the guided calibration steps with 3D previews, measuring pictures, time and filament estimates, printing from the SD card or over USB, and a safety check for every G-code.</p>

@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "filament-calibration-wizard"
-version = "0.1.0"
+version = "0.2.0"
 description = "A small web app that walks you through calibrating a new 3D printer filament, step by step, on top of filament-calibrator"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
