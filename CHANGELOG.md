@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-19)
 
 - Website for beginners: filament-calibration-wizard.quelltext.eu (download, printers, changes, about).
 - AI agents (MCP): switch it on under About → AI agents and add the app to Claude Code with one command.
