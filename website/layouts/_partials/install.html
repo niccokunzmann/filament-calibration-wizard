@@ -2,6 +2,7 @@
 {{- $repofile := printf "%s.flatpakrepo" site.Params.remoteName | absURL -}}
 {{- $remote := site.Params.remoteName -}}
 <p><a class="button" href="{{ $ref }}" download>Install Filament Calibration</a></p>
+<p class="sloppack-badge"><a href="https://sloppack.github.io/apps/niccokunzmann/filament-calibration-wizard/"><img src="https://sloppack.github.io/badge.svg" alt="Download on sloppack" width="180" height="56"></a></p>
 <p>Opening the downloaded file installs the app with your software centre (GNOME Software, KDE Discover).
   Or install it in a terminal:</p>
 <pre><code>flatpak install --user {{ $ref }}</code></pre>

@@ -1,6 +1,8 @@
 # Filament calibration wizard
 
-A small web app that walks you through calibrating a new 3D printer filament, one step at a time:
+[![Download on sloppack](https://sloppack.github.io/badge.svg)](https://sloppack.github.io/apps/niccokunzmann/filament-calibration-wizard/)
+
+A desktop app (Flatpak) that walks you through calibrating a new 3D printer filament, one step at a time:
 measure, print a small test, look at it, type in what you see, and get the slicer settings at the end.
 
 - **Steps** in the order of the guide
