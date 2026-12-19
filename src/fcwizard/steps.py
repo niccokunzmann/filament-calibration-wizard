@@ -50,6 +50,120 @@ class Field:
 
 
 @dataclass
+class Tunes:
+    """What a step optimizes and what the right value does for the print."""
+
+    setting: str  # the setting that is found, with its slicer name
+    gains: list[str]  # short tags: cleaner, stronger, faster, more accurate, fits, ...
+    right: str  # what the print is like with the right value
+    too_low: str = ""
+    too_high: str = ""
+
+    def public(self) -> dict:
+        return {k: getattr(self, k) for k in ("setting", "gains", "right", "too_low", "too_high")}
+
+
+TUNES = {
+    "diameter": Tunes(
+        "Filament diameter (PrusaSlicer filament_diameter, Cura material_diameter)",
+        ["more accurate", "base for every later step"],
+        "The slicer pushes exactly the plastic each line needs, so every later test starts from a correct amount.",
+        "Set too small: every line gets too much plastic (blobs, parts too big).",
+        "Set too big: every line gets too little (gaps, weak walls).",
+    ),
+    "esteps": Tunes(
+        "Extruder steps per mm (firmware M92 E…, saved with M500)",
+        ["more accurate", "base for every later step"],
+        "When the slicer asks for 100 mm of filament, exactly 100 mm goes in.",
+        "Too few steps: under-extrusion everywhere: gaps, thin walls, weak parts.",
+        "Too many steps: over-extrusion: blobs, rough walls, parts too big.",
+    ),
+    "linear_advance": Tunes(
+        "Linear Advance K factor (firmware M900 K…)",
+        ["cleaner corners", "more accurate", "allows faster printing"],
+        "Corners stay sharp and lines keep the same width when the head speeds up or slows down.",
+        "Too low: bulging corners and blobs where the head slows down.",
+        "Too high: gaps and thin lines after corners and at line starts.",
+    ),
+    "extrusion_multiplier": Tunes(
+        "Extrusion multiplier / flow (PrusaSlicer extrusion_multiplier, Cura material_flow)",
+        ["more accurate", "smoother surfaces", "stronger"],
+        "Walls are exactly as wide as the slicer planned: smooth top surfaces, correct sizes, well fused layers.",
+        "Too low: gaps between lines, holes in top surfaces, weak layers.",
+        "Too high: rough, bulging walls, parts too big, blobs.",
+    ),
+    "temperature": Tunes(
+        "Nozzle temperature (PrusaSlicer temperature, Cura material_print_temperature)",
+        ["stronger", "cleaner", "better overhangs"],
+        "Layers fuse well without strings or sagging: strong, clean parts.",
+        "Too cold: weak layers that split, rough surface, under-extrusion.",
+        "Too hot: strings, blobs, drooping overhangs and bridges.",
+    ),
+    "retraction": Tunes(
+        "Retraction length (PrusaSlicer retract_length, Cura retraction_amount)",
+        ["cleaner", "no strings"],
+        "No strings or blobs where the head jumps between parts.",
+        "Too short: strings and hairs between parts.",
+        "Too long: gaps after each jump, clogs (on the Vyper above 8 mm: holes).",
+    ),
+    "retraction_speed": Tunes(
+        "Retraction speed (PrusaSlicer retract_speed, Cura retraction_speed)",
+        ["cleaner", "no strings", "slightly faster"],
+        "Filament is pulled back quickly enough to stop strings without grinding it.",
+        "Too slow: strings and oozing while it pulls back.",
+        "Too fast: the extruder grinds or skips, gaps after jumps.",
+    ),
+    "volumetric_flow": Tunes(
+        "Maximum volumetric speed in mm³/s (PrusaSlicer filament_max_volumetric_speed; in Cura: keep print speed × line width × layer height below it)",
+        ["faster", "stronger at speed"],
+        "The fastest the hot end can melt this filament: the slicer never prints faster than that, so you get the shortest print time without weak, under-extruded parts.",
+        "Set too low: prints take longer than needed (quality is fine).",
+        "Set too high: at speed the nozzle cannot melt enough: gaps, thin weak walls, clicking extruder.",
+    ),
+    "overhang": Tunes(
+        "Steepest overhang angle without support (PrusaSlicer support_material_threshold, Cura support_angle)",
+        ["fewer supports", "faster", "cleaner"],
+        "Supports only where they are really needed: less filament, less time, less cleanup.",
+        "Set too low (too careful): supports everywhere, longer prints, more marks to clean.",
+        "Set too high: droopy, curled undersides where supports were left out.",
+    ),
+    "real_print": Tunes(
+        "Nothing new: checks all settings together",
+        ["confidence"],
+        "A real model printed with every setting found so far shows whether they work together.",
+    ),
+    "cooling": Tunes(
+        "Part cooling fan speed (PrusaSlicer max_fan_speed, Cura cool_fan_speed)",
+        ["cleaner overhangs", "stronger"],
+        "Overhangs and small details set quickly, while layers still bond well.",
+        "Too little fan: drooping overhangs, soft blobby details.",
+        "Too much fan: weak layers that split, warping.",
+    ),
+    "shrinkage": Tunes(
+        "Scale per axis (PrusaSlicer/Cura scaling, or the size correction in the model)",
+        ["more accurate", "parts fit"],
+        "A 100 mm part comes out 100 mm long, in X, Y and Z.",
+        "Prints shrink: parts too small, long parts do not fit their partners.",
+        "",
+    ),
+    "tolerance": Tunes(
+        "Hole and peg size correction (PrusaSlicer xy_size_compensation / hole correction, Cura horizontal_expansion, hole_xy_offset)",
+        ["parts fit", "more accurate"],
+        "Holes and pegs come out at the drawn size, so screws, pins and parts fit as designed.",
+        "Without correction: holes print smaller and pegs bigger than drawn.",
+        "",
+    ),
+    "bridging": Tunes(
+        "Longest bridge without support (and bridge speed/fan)",
+        ["fewer supports", "faster", "cleaner"],
+        "Gaps up to this length print in the air, so they need no supports.",
+        "Set too short: unneeded supports under bridges.",
+        "Set too long: sagging, broken bridge lines.",
+    ),
+}
+
+
+@dataclass
 class Picture:
     file: str  # in static/guides/ (made by `make guides`)
     caption: str
@@ -81,6 +195,7 @@ class Step:
             "kind": self.kind,
             "why": self.why,
             "how": self.how,
+            "tunes": TUNES[self.id].public() if self.id in TUNES else None,
             "tool": self.tool,
             "optional": self.optional,
             "extra": self.extra,

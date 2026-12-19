@@ -63,6 +63,7 @@ async function project(pid) {
   const item = (s, i) => `<li class="${s.status}"><span class="num">${i}</span>
       <a href="#/f/${esc(pid)}/${s.id}">${esc(s.title)}${s.optional ? ' <span class="muted">(optional)</span>' : ""}</a>
       <span class="badge">${s.kind === "print" ? "test print" : "measure"}</span>
+      ${(s.gains || []).map((g) => `<span class="gain">${esc(g)}</span>`).join("")}
       <span class="badge ${s.status}">${s.status === "todo" ? "to do" : s.status}</span></li>`;
   const settings = Object.entries(p.settings);
   main.innerHTML = `
@@ -124,6 +125,14 @@ async function stepPage(pid, sid) {
   main.innerHTML = `
     <h1>${esc(st.title)}${st.optional ? ' <span class="muted">(optional)</span>' : ""}</h1>
     <p>${esc(st.why)}</p>
+    ${st.tunes ? `<div class="card tunes"><h2>What this finds</h2>
+      <p class="setting">${esc(st.tunes.setting)}</p>
+      <p>${st.tunes.gains.map((g) => `<span class="gain">${esc(g)}</span>`).join(" ")}</p>
+      <p><b>With the right value:</b> ${esc(st.tunes.right)}</p>
+      ${st.tunes.too_low || st.tunes.too_high ? `<ul class="tl">
+        ${st.tunes.too_low ? `<li><b>${esc(st.tunes.too_low.split(":")[0])}:</b>${esc(st.tunes.too_low.split(":").slice(1).join(":"))}</li>` : ""}
+        ${st.tunes.too_high ? `<li><b>${esc(st.tunes.too_high.split(":")[0])}:</b>${esc(st.tunes.too_high.split(":").slice(1).join(":"))}</li>` : ""}</ul>` : ""}
+    </div>` : ""}
     ${st.warning ? `<div class="card bad">${esc(st.warning)}</div>` : ""}
     <div class="card"><h2>How</h2><ol class="how">${st.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ol></div>
     ${st.kind === "print" ? `<div class="card"><h2>1. Make the test print</h2>

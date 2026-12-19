@@ -53,3 +53,7 @@ button.danger { background: var(--bad); border-color: var(--bad); }
 .perlevel { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .4rem; }
 .perlevel label { display: grid; grid-template-columns: auto 1fr; gap: .2rem .4rem; align-items: center; margin: 0; color: var(--fg); }
 .perlevel input { grid-column: 1 / -1; }
+.gain { display: inline-block; font-size: .78rem; padding: .05rem .5rem; border-radius: 99px; background: #e4efe3; color: #1f5f24; margin-left: .3rem; white-space: nowrap; }
+.tunes .setting { font-weight: 600; }
+.tunes .gain { margin: 0 .3rem 0 0; }
+.tunes ul.tl { margin: .3rem 0 0; padding-left: 1.2rem; }
