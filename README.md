@@ -18,6 +18,28 @@ measure, print a small test, look at it, type in what you see, and get the slice
 Printers: Anycubic Vyper so far. Another printer is one YAML file (see
 `src/fcwizard/printers/anycubic-vyper.yaml`) plus its model in gcode-audit.
 
+## Install the desktop app (Flatpak)
+
+The app in its own window, with PrusaSlicer included (from Flathub's PrusaSlicer). Nothing is
+reachable from the network: the server only runs inside the app's sandbox.
+
+```sh
+flatpak install --user https://niccokunzmann.github.io/filament-calibration-wizard/io.github.niccokunzmann.FilamentCalibrationWizard.flatpakref
+```
+
+Or download `filament-calibration-wizard.flatpak` from the latest GitHub release and
+`flatpak install --user filament-calibration-wizard.flatpak`. Saved G-code, STL and profiles go to
+your Downloads folder; the filaments and results stay in
+`~/.var/app/io.github.niccokunzmann.FilamentCalibrationWizard/data/`.
+
+Build it yourself: `make flatpak` (needs `flatpak install flathub org.flatpak.Builder`), then
+`make flatpak-run`. `make flatpak-test` generates test prints in the installed Flatpak without a window.
+
+**Publishing** (GitHub Actions, `.github/workflows/build.yml`): a tag `v0.1.0` builds the Flatpak,
+attaches the single-file installer to the GitHub release and puts the Flatpak repository on GitHub
+Pages (Settings → Pages → Source: GitHub Actions). Sign it: `make gpg-key`, then the secret
+`FLATPAK_GPG_PRIVATE_KEY` as the script says.
+
 ## Run it with Docker Compose
 
 Needs Docker with Compose v2.

@@ -16,3 +16,8 @@ SPDX-FileComment = "three.js r170 (npm three@0.170.0): build/three.module.min.js
 path = ["src/fcwizard/printers/*.yaml"]
 SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ["uv.lock", "packaging/flatpak/python3-deps.json", "packaging/linux/*.desktop"]
+SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
+SPDX-License-Identifier = "GPL-3.0-or-later"

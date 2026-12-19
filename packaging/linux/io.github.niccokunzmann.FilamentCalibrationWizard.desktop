@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Filament Calibration
+GenericName=3D printer filament calibration
+Comment=Calibrate a new 3D printer filament step by step
+Exec=filament-calibration-wizard
+Icon=io.github.niccokunzmann.FilamentCalibrationWizard
+Terminal=false
+Categories=Graphics;3DGraphics;Engineering;
+Keywords=3D printing;filament;calibration;slicer;G-code;PrusaSlicer;
+StartupNotify=true

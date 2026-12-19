@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+# make flatpak   (build and install for this user);  make flatpak-deps after changing dependencies
+app-id: io.github.niccokunzmann.FilamentCalibrationWizard
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+# Starts from the files of Flathub's PrusaSlicer (same runtime), so /app/bin/prusa-slicer is there.
+base: com.prusa3d.PrusaSlicer
+base-version: stable
+command: filament-calibration-wizard
+finish-args:
+  # The app's own window (GTK 4 + WebKit); the server listens on 127.0.0.1 inside the sandbox.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Saving G-code, STL and the filament profile
+  - --filesystem=xdg-download
+cleanup-commands:
+  # PrusaSlicer itself is not offered as an app of this Flatpak; only its command line is used.
+  - rm -f /app/share/applications/com.prusa3d.* /app/share/metainfo/com.prusa3d.*
+modules:
+  # Generated from uv.lock by tools/gen_flatpak_deps.py (make flatpak-deps)
+  - python3-deps.json
+
+  - name: gcode-audit
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
+    sources:
+      # Until gcode-audit is published: the checkout next to this one.
+      - type: dir
+        path: ../../../gcode-audit
+        skip: [.venv, .git, dist, .pytest_cache, .ruff_cache]
+
+  - name: filament-calibration-wizard
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
+      - install -Dm644 packaging/linux/${FLATPAK_ID}.desktop -t ${FLATPAK_DEST}/share/applications
+      - install -Dm644 packaging/linux/${FLATPAK_ID}.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - install -Dm644 packaging/linux/${FLATPAK_ID}.svg -t ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps
+    sources:
+      - type: dir
+        path: ../..
+        skip: [.venv, .git, .flatpak-builder, build-dir, repo, data, dist, .pytest_cache, .ruff_cache, .prompts]

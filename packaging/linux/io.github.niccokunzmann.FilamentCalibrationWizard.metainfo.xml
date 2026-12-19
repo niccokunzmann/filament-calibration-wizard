@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Nicco Kunzmann -->
+<component type="desktop-application">
+  <id>io.github.niccokunzmann.FilamentCalibrationWizard</id>
+  <name>Filament Calibration</name>
+  <summary>Calibrate a new 3D printer filament step by step</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.niccokunzmann">
+    <name>Nicco Kunzmann</name>
+  </developer>
+  <description>
+    <p>Walks you through calibrating a filament: measure the diameter, calibrate the extruder,
+    then print small tests for flow, temperature, retraction, maximum flow and overhangs. Enter
+    what you see and get the slicer settings at the end.</p>
+    <p>Test prints are made with filament-calibrator and PrusaSlicer for your printer. Every G-code
+    passes a safety check (gcode-audit) before it can be saved.</p>
+  </description>
+  <launchable type="desktop-id">io.github.niccokunzmann.FilamentCalibrationWizard.desktop</launchable>
+  <url type="homepage">https://github.com/niccokunzmann/filament-calibration-wizard</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-19"/>
+  </releases>
+</component>

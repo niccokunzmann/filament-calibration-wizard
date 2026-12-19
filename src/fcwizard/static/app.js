@@ -216,6 +216,15 @@ async function showStl(url) {
   viewerCleanup = () => { alive = false; };
 }
 
+// A short message at the bottom (the desktop app reports saved downloads with it).
+window.fcwNotice = (text) => {
+  const el = document.createElement("div");
+  el.className = "notice";
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 6000);
+};
+
 // ------------------------------------------------------------------ router
 async function route() {
   if (viewerCleanup) { viewerCleanup(); viewerCleanup = null; }

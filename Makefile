@@ -4,6 +4,11 @@ PY   ?= .venv/bin/python
 RUFF  = uvx ruff@0.17.8
 AUDIT ?= ../gcode-audit
 
+APP_ID   := io.github.niccokunzmann.FilamentCalibrationWizard
+MANIFEST := packaging/flatpak/$(APP_ID).yml
+BUILDER  ?= flatpak run --user org.flatpak.Builder
+
+.PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test gpg-key site
 .PHONY: help setup run test test-print docker docker-test up down logs format lint reuse check build clean
 help:
 	@echo "make setup        venv (filament-calibrator, gcode-audit from $(AUDIT), FastAPI) + git hooks"
@@ -11,6 +16,11 @@ help:
 	@echo "make test         unit and API tests (no slicer needed)"
 	@echo "make docker-test  build the image and run all tests in it, every test print through PrusaSlicer"
 	@echo "make up / down    docker compose up -d --build / down;  make logs"
+	@echo "make flatpak      build and install the Flatpak for this user (make flatpak-deps first after dependency changes)"
+	@echo "make flatpak-bundle  filament-calibration-wizard.flatpak (single-file installer)"
+	@echo "make site         the GitHub Pages site (Flatpak repository + install page) in site/"
+	@echo "make gpg-key      create the key that signs the Flatpak repository (then a GitHub secret)"
+	@echo "make flatpak-test generate a test print inside the installed Flatpak"
 	@echo "make check        format check, lint, REUSE, secrets, tests (run before every commit)"
 	@echo "make build        wheel + sdist in dist/"
 setup:
@@ -47,3 +57,29 @@ build:
 	rm -rf dist && uv build -q
 clean:
 	rm -rf dist build .pytest_cache .ruff_cache
+
+# ------------------------------------------------------------------ Flatpak
+flatpak-deps:
+	uv lock
+	uv run --no-project --with packaging python -I tools/gen_flatpak_deps.py
+
+flatpak:
+	flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+	$(BUILDER) --user --install-deps-from=flathub --force-clean --default-branch=stable \
+		--repo=repo --install build-dir $(MANIFEST)
+
+flatpak-bundle:
+	flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+		repo filament-calibration-wizard.flatpak $(APP_ID) stable
+
+flatpak-run:
+	flatpak run $(APP_ID)
+
+flatpak-test:
+	sh tools/flatpak-test.sh $(APP_ID)
+
+gpg-key:
+	sh tools/make_gpg_key.sh
+
+site:
+	python3 packaging/pages/build_site.py --repo repo --out site

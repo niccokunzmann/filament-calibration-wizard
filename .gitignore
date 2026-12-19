@@ -13,3 +13,4 @@ build-dir/
 repo/
 *.flatpak
 *private.asc
+site/

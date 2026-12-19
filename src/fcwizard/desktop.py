@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+"""Desktop app (Flatpak): the web app in its own window.
+
+Starts the server on a free port on 127.0.0.1 and shows it in a GTK 4 window with WebKit, so it
+needs no browser. Downloads (G-code, STL, profile) are saved to the Downloads folder. Links to
+other sites open in the default browser, only when clicked."""
+
+from __future__ import annotations
+
+import os
+import socket
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+APP_ID = "io.github.niccokunzmann.FilamentCalibrationWizard"
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def data_dir() -> Path:
+    base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return Path(base) / "filament-calibration-wizard"
+
+
+def start_server(port: int) -> None:
+    import uvicorn
+
+    from .app import app
+
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
+    for _ in range(200):
+        try:
+            urllib.request.urlopen("http://127.0.0.1:%d/healthz" % port, timeout=1)
+            return
+        except OSError:
+            time.sleep(0.05)
+    raise SystemExit("the server did not start")
+
+
+def downloads_dir() -> Path:
+    from gi.repository import GLib
+
+    d = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or os.path.expanduser("~/Downloads")
+    return Path(d)
+
+
+def unique(path: Path) -> Path:
+    n, p = 2, path
+    while p.exists():
+        p = path.with_name("%s-%d%s" % (path.stem, n, path.suffix))
+        n += 1
+    return p
+
+
+def run_window(url: str) -> int:
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("WebKit", "6.0")
+    from gi.repository import Gio, Gtk, WebKit
+
+    app = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+    def notice(view, text):
+        view.evaluate_javascript("window.fcwNotice && window.fcwNotice(%r)" % text, -1, None, None, None, None, None)
+
+    def on_download(_session, download, view):
+        def decide(dl, suggested):
+            target = unique(downloads_dir() / os.path.basename(suggested or "download"))
+            dl.set_destination(str(target))
+            dl.connect("finished", lambda *_: notice(view, "Saved to %s" % target))
+            return True
+
+        download.connect("decide-destination", decide)
+
+    def on_decide_policy(view, decision, kind):
+        if kind not in (WebKit.PolicyDecisionType.NAVIGATION_ACTION, WebKit.PolicyDecisionType.NEW_WINDOW_ACTION):
+            return False
+        uri = decision.get_navigation_action().get_request().get_uri()
+        if uri.startswith(url.rstrip("/")):
+            if kind == WebKit.PolicyDecisionType.NEW_WINDOW_ACTION:
+                decision.ignore()
+                view.load_uri(uri)
+                return True
+            return False
+        decision.ignore()
+        if decision.get_navigation_action().is_user_gesture():
+            Gtk.UriLauncher.new(uri).launch(view.get_root(), None, None, None)
+        return True
+
+    def activate(application):
+        view = WebKit.WebView()
+        session = view.get_network_session()
+        session.connect("download-started", on_download, view)
+        view.connect("decide-policy", on_decide_policy)
+        win = Gtk.ApplicationWindow(application=application, title="Filament calibration")
+        win.set_default_size(1100, 860)
+        win.set_child(view)
+        view.load_uri(url)
+        win.present()
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+def main() -> int:
+    os.environ.setdefault("FCW_DATA", str(data_dir()))
+    port = free_port()
+    start_server(port)
+    url = "http://127.0.0.1:%d/" % port
+    if "--server-only" in sys.argv:  # for tests: keep serving, print the address
+        print(url, flush=True)
+        threading.Event().wait()
+    return run_window(url)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

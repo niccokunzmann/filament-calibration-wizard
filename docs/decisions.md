@@ -6,6 +6,10 @@ Decisions that are not obvious from the code, newest first, with the reason.
 
 ## 2026-12-19
 
+- **Flatpak like child-time-keeper** (user: "an installable package/flatpak like the other flatpak that was built, served from gh pages"): offline build with every wheel from uv.lock (tools/gen_flatpak_deps.py), single-file bundle on the GitHub release, OSTree repository + .flatpakref on GitHub Pages, signed with a key from `make gpg-key`.
+- **Flatpak based on Flathub's PrusaSlicer** (`base: com.prusa3d.PrusaSlicer`, GNOME 50 runtime): PrusaSlicer has no Linux AppImage any more and building it is long; the base app brings /app/bin/prusa-slicer (2.9.8). Its own desktop entry is removed: only its command line is used.
+- **Own window (GTK 4 + WebKit 6), not the browser**: the default browser is not wanted for this (and the app needs no network permission: the server runs on 127.0.0.1 inside the sandbox, unreachable from outside). Downloads go to ~/Downloads; external links open in the browser only when clicked.
+- **x86_64 only for now**: cadquery-ocp and vtk wheels for aarch64 were not checked.
 - **Built on filament-calibrator 0.4.0 (pinned)** (user: use the existing package as a base). It already models and slices 11 tests; the app adds the guide's order, measurements, formulas, printer profiles and the safety check. Pinned because printers.py registers printers into gcode-lib internals (_presets).
 - **Printers are registered at runtime** (printers.py) instead of patching filament-calibrator: gcode-lib only knows Prusa/Bambu-style printers; a YAML profile adds bed size, limits and start/end G-code.
 - **Start/end G-code always passed by the app** (--extra-slicer-args with real line breaks): filament-calibrator escapes newlines as "\\n", which PrusaSlicer 2.9.2 (Debian) keeps as one comment line, so the printer was never homed (found by gcode-audit).

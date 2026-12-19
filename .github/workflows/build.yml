@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+# Tests on every push; on a tag v*: Flatpak, GitHub release with the single-file installer, and
+# the Flatpak repository on GitHub Pages (Settings -> Pages -> Source: GitHub Actions).
+name: Build and publish
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  APP_ID: io.github.niccokunzmann.FilamentCalibrationWizard
+  # gcode-audit is not on PyPI yet: its repository is checked out next to this one.
+  GCODE_AUDIT_REPO: niccokunzmann/gcode-audit
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: filament-calibration-wizard}
+      - uses: actions/checkout@v4
+        with: {repository: "${{ env.GCODE_AUDIT_REPO }}", path: gcode-audit}
+      - uses: astral-sh/setup-uv@v6
+      - name: Checks (pre-commit) and tests
+        working-directory: filament-calibration-wizard
+        run: |
+          uv venv --python 3.12 .venv
+          VIRTUAL_ENV=.venv uv pip install -e ../gcode-audit -e . pytest httpx
+          uvx pre-commit run --all-files --show-diff-on-failure
+          .venv/bin/python -m pytest -q tests/test_steps.py tests/test_api.py
+      - name: Flatpak dependency list matches uv.lock
+        working-directory: filament-calibration-wizard
+        run: |
+          uv run --no-project --with packaging python -I tools/gen_flatpak_deps.py
+          git diff --exit-code packaging/flatpak/python3-deps.json
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: filament-calibration-wizard}
+      - uses: actions/checkout@v4
+        with: {repository: "${{ env.GCODE_AUDIT_REPO }}", path: gcode-audit}
+      - name: All tests in the image, every test print through PrusaSlicer
+        working-directory: filament-calibration-wizard
+        run: make docker-test
+
+  flatpak:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [test]
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    env:
+      GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: filament-calibration-wizard}
+      - uses: actions/checkout@v4
+        with: {repository: "${{ env.GCODE_AUDIT_REPO }}", path: gcode-audit}
+      - name: Import signing key
+        if: env.GPG_PRIVATE_KEY != ''
+        run: |
+          echo "$GPG_PRIVATE_KEY" | gpg --batch --import
+          KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
+          gpg --export "$KEY" > public.gpg
+          echo "GPG_ARGS=--gpg-sign=$KEY" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: filament-calibration-wizard/.flatpak-builder
+          key: flatpak-builder-${{ hashFiles('filament-calibration-wizard/packaging/flatpak/**') }}
+          restore-keys: flatpak-builder-
+      - name: Build
+        working-directory: filament-calibration-wizard
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
+            --default-branch=stable --repo=repo $GPG_ARGS build-dir packaging/flatpak/$APP_ID.yml
+          flatpak build-update-repo --prune $GPG_ARGS repo
+          flatpak build-bundle $GPG_ARGS --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo filament-calibration-wizard.flatpak $APP_ID stable
+          tar -cf ../flatpak-repo.tar repo $( [ -f ../public.gpg ] && echo -C .. public.gpg )
+      - uses: actions/upload-artifact@v4
+        with: {name: flatpak-repo, path: flatpak-repo.tar}
+      - uses: actions/upload-artifact@v4
+        with: {name: flatpak-bundle, path: filament-calibration-wizard/filament-calibration-wizard.flatpak}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [flatpak, docker]
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: flatpak-bundle}
+      - name: Create the GitHub release
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release create "$GITHUB_REF_NAME" filament-calibration-wizard.flatpak -R "$GITHUB_REPOSITORY" --generate-notes
+
+  pages:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [flatpak]
+    runs-on: ubuntu-latest
+    permissions: {pages: write, id-token: write}
+    environment: {name: github-pages, url: "${{ steps.deploy.outputs.page_url }}"}
+    concurrency: {group: pages}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: flatpak-repo}
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Build the site
+        run: |
+          tar -xf flatpak-repo.tar
+          python3 packaging/pages/build_site.py --repo repo --out site --version "$GITHUB_REF_NAME" \
+            --base-url "${{ steps.pages.outputs.base_url }}/" $( [ -f public.gpg ] && echo --gpg-public-key public.gpg )
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - id: deploy
+        uses: actions/deploy-pages@v4
