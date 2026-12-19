@@ -11,20 +11,18 @@ BUILDER  ?= flatpak run --user org.flatpak.Builder
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
 .PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site
 .PHONY: guides licenses estimates
-.PHONY: help setup run test test-print docker docker-test up down logs format lint reuse check build clean
+.PHONY: help setup run test format lint reuse check build clean
 help:
 	@echo "make setup        venv (filament-calibrator, gcode-audit from $(AUDIT), FastAPI) + git hooks"
 	@echo "make run          start the app on http://127.0.0.1:8000 (needs PrusaSlicer for test prints)"
 	@echo "make test         unit and API tests (no slicer needed)"
-	@echo "make docker-test  build the image and run all tests in it, every test print through PrusaSlicer"
-	@echo "make up / down    docker compose up -d --build / down;  make logs"
 	@echo "make flatpak      build and install the Flatpak for this user (make flatpak-deps first after dependency changes)"
 	@echo "make flatpak-bundle  filament-calibration-wizard.flatpak (single-file installer)"
 	@echo "make site         the GitHub Pages site (Flatpak repository + install page) in site/"
 	@echo "make flatpak-sign sign repo/ with the key shared with child-time-keeper (GPG_PRIVATE_KEY=...)"
-	@echo "make flatpak-test generate a test print inside the installed Flatpak"
+	@echo "make flatpak-test generate test prints (PrusaSlicer + safety check) and open the window inside the installed Flatpak"
 	@echo "make guides       the measuring pictures (static/guides/*.jpg): models, Blender render, numbers (BLENDER=...)"
-	@echo "make estimates    print time and filament of every test at the suggested settings (in the test image)"
+	@echo "make estimates    print time and filament of every test at the suggested settings (in the installed Flatpak: make flatpak first)"
 	@echo "make check        format check, lint, REUSE, secrets, tests (run before every commit)"
 	@echo "make licenses     the Licenses tab (REUSE + pip-licenses)"
 	@echo "make build        wheel + sdist in dist/"
@@ -37,17 +35,6 @@ run:
 	FCW_DATA=data $(PY) -m fcwizard.app
 test:
 	$(PY) -m pytest -q tests/test_steps.py tests/test_api.py
-docker:
-	docker build --build-context gcode-audit=$(AUDIT) --target app -t filament-calibration-wizard .
-docker-test:
-	docker build -q --build-context gcode-audit=$(AUDIT) --target test -t filament-calibration-wizard:test .
-	docker run --rm filament-calibration-wizard:test
-up:
-	docker compose up -d --build
-down:
-	docker compose down
-logs:
-	docker compose logs -f --tail 100
 format:
 	$(RUFF) check -q --select I --fix .
 	$(RUFF) format -q .
@@ -64,8 +51,10 @@ guides:
 	$(BLENDER) --background --python-exit-code 1 --python $(CURDIR)/tools/guides/render.py -- $(CURDIR)/build/guides
 	$(PY) -I tools/guides/compose.py build/guides src/fcwizard/static/guides
 estimates:
-	docker build -q --build-context gcode-audit=$(AUDIT) --target test -t filament-calibration-wizard:test .
-	docker run --rm -i --entrypoint python filament-calibration-wizard:test -I - < tools/estimates.py > src/fcwizard/estimates.json
+	mkdir -p build
+	flatpak run --command=python3 $(APP_ID) -I - < tools/estimates.py > build/estimates.json
+	python3 -I -c "import json, sys; json.load(open(sys.argv[1]))" build/estimates.json
+	mv build/estimates.json src/fcwizard/estimates.json
 build:
 	rm -rf dist && uv build -q
 clean:

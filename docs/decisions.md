@@ -4,6 +4,10 @@
 
 Decisions that are not obvious from the code, newest first, with the reason.
 
+## 2026-12-19 — desktop only
+
+- **Docker removed for now** (user: "for now, remove docker from the filament app"; 2026-12-19): the app ships as a desktop Flatpak only. Dockerfile, compose.yaml, the CI image job and the README section are gone; test prints and `make estimates` run in the installed Flatpak (it has PrusaSlicer). The tollbooth bot protection stays in the code, off by default, for serving `make run` on a network later.
+
 ## 2026-12-19 — printer on USB
 
 - **Only audited prints and fixed actions over USB, no console**: a mistyped command (or an agent) cannot

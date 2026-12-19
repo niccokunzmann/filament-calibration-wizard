@@ -164,6 +164,13 @@ TUNES = {
         "Without correction: holes print smaller and pegs bigger than drawn.",
         "",
     ),
+    "press_fit": Tunes(
+        "Gap between parts that slide or press together (your CAD models: clearance per fit)",
+        ["parts fit", "stronger joints"],
+        "Parts you design to slide together slide, and parts meant to press together hold firmly without cracking.",
+        "Gap too small: parts do not go together, or crack when you press them.",
+        "Gap too big: parts wobble and fall apart.",
+    ),
     "bridging": Tunes(
         "Longest bridge without support (and bridge speed/fan)",
         ["fewer supports", "faster", "cleaner"],
@@ -202,6 +209,10 @@ class Step:
     # ("constants", "module.NAME"), and extra PrusaSlicer options (lighter walls and infill).
     model: dict = field(default_factory=dict)
     slicer: list[str] = field(default_factory=list)
+    # A test part of this app (fcwizard.parts) instead of a filament-calibrator tool, e.g. "press_fit"
+    own: str | None = None
+    # A plate: these steps' test parts printed together; each is measured in its own step
+    parts: list[str] = field(default_factory=list)
 
     def public(self, ctx) -> dict:
         return {
@@ -213,6 +224,9 @@ class Step:
             "tunes": TUNES[self.id].public() if self.id in TUNES else None,
             "estimate": ESTIMATES.get(getattr(ctx.get("printer"), "id", ""), {}).get(self.id),
             "tool": self.tool,
+            "own": self.own,
+            "parts": [{"id": p, "title": BY_ID[p].title} for p in self.parts],
+            "plates": [{"id": s.id, "title": s.title} for s in STEPS if self.id in s.parts],
             "optional": self.optional,
             "extra": self.extra,
             "params": [p.public(ctx) for p in self.params],
@@ -379,6 +393,19 @@ def c_shrink(res, ctx):
             s["scale_%s_percent" % ax] = r(pct, 2)
             out.append("%s %.2f mm -> scale %.2f %%" % (ax.upper(), float(v), pct))
     return {"settings": s, "summary": "; ".join(out) or "Measure the arms."}
+
+
+def c_press_fit(res, ctx):
+    reading = res.get("reading")
+    if reading in (None, ""):
+        return {}
+    g = float(reading)
+    s = {"press_fit_gap_mm": r(g), "slide_fit_gap_mm": r(g + 0.2), "loose_fit_gap_mm": r(g + 0.4)}
+    return {
+        "settings": s,
+        "summary": "Gap in the model, both sides together: %.2f mm to press together, %.2f mm to slide, %.2f mm loose"
+        % (g, g + 0.2, g + 0.4),
+    }
 
 
 def c_tolerance(res, ctx):
@@ -908,6 +935,65 @@ STEPS: list[Step] = [
         compute=c_best("max_bridge_mm", "mm"),
         pictures=[Picture("bridging-best.jpg", "Look underneath: pick the longest bridge that is still flat.")],
         file_params=lambda p: "%g-%gmm" % (min(nums(p["spans"])), max(nums(p["spans"]))),
+        audit={"bridge_max": 200.0, "no_air": True},
+    ),
+    Step(
+        "press_fit",
+        "Press fit (parts that slot together)",
+        "print",
+        own="press_fit",
+        short="press-fit-test",
+        extra=True,
+        optional=True,
+        why="How much gap do two printed parts need to press or slide together? A wedge in a tapered slot shows it to 0.05 mm.",
+        how=[
+            "Print the block and the wedge.",
+            "Push the wedge into the slot by hand until it is firm. Do not hammer it.",
+            "Read the scale on the wedge where it meets the block's front edge.",
+            "Push the wedge out from below through the hole in the floor.",
+        ],
+        params=[Param("slot_width", "Slot width at the entry", "float", "mm", min=6, max=14, suggest=lambda c: 10.0)],
+        results=[
+            Field(
+                "reading",
+                "Reading on the scale",
+                "float",
+                "mm",
+                "-1 to +1: where the wedge meets the block's front edge (each small mark is 0.1)",
+                mark="1",
+            )
+        ],
+        compute=c_press_fit,
+        file_params=lambda p: "%gmm" % float(p["slot_width"]),
+        slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
+    ),
+    Step(
+        "plate_size_fit",
+        "Plate: size and fit (shrinkage, holes and pegs)",
+        "print",
+        short="size-fit-plate",
+        extra=True,
+        optional=True,
+        # Not the press fit: with other parts on the plate PrusaSlicer travels across its slot (gcode-audit keep-out)
+        parts=["shrinkage", "tolerance"],
+        why="Two tests that are measured with the caliper, printed together: one print to start and watch instead of two.",
+        how=[
+            "Print the plate. Every part has the settings it has on its own.",
+            "Measure each part on its own page: Shrinkage, and Holes and pegs.",
+        ],
+        slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
+    ),
+    Step(
+        "plate_overhang_bridge",
+        "Plate: overhangs and bridges",
+        "print",
+        short="overhang-bridge-plate",
+        extra=True,
+        optional=True,
+        parts=["overhang", "bridging"],
+        why="Two tests that are judged by eye and depend on the same fan setting, printed together.",
+        how=["Print the plate without supports.", "Judge each part on its own page: Overhangs and Bridges."],
+        slicer=["--perimeters=2", "--fill-density=10%"],
         audit={"bridge_max": 200.0, "no_air": True},
     ),
 ]

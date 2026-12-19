@@ -48,17 +48,6 @@ jobs:
           uv run --no-project --with packaging python -I tools/gen_flatpak_deps.py
           git diff --exit-code packaging/flatpak/python3-deps.json
 
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: {path: filament-calibration-wizard}
-      - uses: actions/checkout@v4
-        with: {repository: "${{ env.GCODE_AUDIT_REPO }}", path: gcode-audit}
-      - name: All tests in the image, every test print through PrusaSlicer
-        working-directory: filament-calibration-wizard
-        run: make docker-test
-
   flatpak:
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: [test]
@@ -102,7 +91,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [flatpak, docker]
+    needs: [flatpak]
     runs-on: ubuntu-latest
     permissions: {contents: write}
     steps:

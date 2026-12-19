@@ -151,7 +151,9 @@ async function stepPage(pid, sid) {
         ${st.tunes.too_high ? `<li><b>${esc(st.tunes.too_high.split(":")[0])}:</b>${esc(st.tunes.too_high.split(":").slice(1).join(":"))}</li>` : ""}</ul>` : ""}
     </div>` : ""}
     ${st.warning ? `<div class="card bad">${esc(st.warning)}</div>` : ""}
-    <div class="card"><h2>How</h2><ol class="how">${st.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ol></div>
+    <div class="card"><h2>How</h2><ol class="how">${st.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ol>
+      ${(st.parts || []).length ? `<p>On this plate: ${st.parts.map((x) => `<a href="#/f/${esc(pid)}/${esc(x.id)}">${esc(x.title)}</a>`).join(", ")}. Each part has the settings it has on its own page.</p>` : ""}
+      ${(st.plates || []).length ? `<p class="muted">Or print it together with other tests: ${st.plates.map((x) => `<a href="#/f/${esc(pid)}/${esc(x.id)}">${esc(x.title)}</a>`).join(", ")}. Then measure it here.</p>` : ""}</div>
     ${st.kind === "print" ? `<div class="card"><h2>1. Make the test print</h2>
       ${st.estimate ? `<p class="est-line">At the suggested settings this print takes about <b>${esc(estText(st.estimate))}</b> of filament on the ${esc(p.printer_profile.name)}.</p>` : ""}
       <form id="gen" class="grid">${st.params.map((f) => field(f, f.value)).join("")}
@@ -159,11 +161,11 @@ async function stepPage(pid, sid) {
       <p id="pvstate" class="muted">The 3D model these settings make:</p><div id="preview" class="viewer"></div>
       <div id="job"></div></div>` : ""}
     ${sid === "esteps" ? usbHelper(pid, sid, p, rec) : ""}
-    <div class="card"><h2>${st.kind === "print" ? "2. What you see" : "Your measurements"}</h2>
+    ${(st.parts || []).length ? `<div class="card"><h2>2. Measure</h2><p>Measure each part on its own page: ${st.parts.map((x) => `<a href="#/f/${esc(pid)}/${esc(x.id)}">${esc(x.title)}</a>`).join(", ")}.</p></div>` : `<div class="card"><h2>${st.kind === "print" ? "2. What you see" : "Your measurements"}</h2>
       ${pictures ? `<div class="pictures">${pictures}</div>` : ""}
       <form id="res" class="grid">${st.results.map((f) => field(f, results[f.name], levels)).join("")}
         <div><label>&nbsp;</label><button>Save</button></div></form>
-      <div id="computed">${computedHtml(rec.computed)}</div></div>
+      <div id="computed">${computedHtml(rec.computed)}</div></div>`}
     ${sid !== "esteps" ? usbHelper(pid, sid, p, rec) : ""}
     <p class="row"><a class="button secondary" href="#/f/${esc(pid)}">All steps</a>
       ${next ? `<a class="button" href="#/f/${esc(pid)}/${next.id}">Next: ${esc(next.title)}</a>` : ""}</p>`;
@@ -200,7 +202,7 @@ async function stepPage(pid, sid) {
     };
     if (lastJob) watchJob(lastJob.id);
   }
-  document.getElementById("res").onsubmit = async (ev) => {
+  if (document.getElementById("res")) document.getElementById("res").onsubmit = async (ev) => {
     ev.preventDefault();
     const out = {};
     for (const [k, v] of new FormData(ev.target)) {

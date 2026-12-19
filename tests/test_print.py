@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Nicco Kunzmann
 """End to end: every test print is generated with PrusaSlicer and passes the safety check.
-Needs PrusaSlicer (runs in the Docker image: make docker-test); skipped without it."""
+Needs PrusaSlicer on the PATH; skipped without it (make flatpak-test runs test prints in the Flatpak)."""
 
 import os
 import shutil

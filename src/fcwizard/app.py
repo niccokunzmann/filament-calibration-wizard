@@ -143,7 +143,7 @@ def get_step(pid: str, sid: str):
     jobs = []
     for jid in rec.get("jobs", [])[-5:]:
         try:
-            jobs.append(runner.get_job(jid))
+            jobs.append(runner.job_for_step(runner.get_job(jid), sid))  # a plate job: this part's settings
         except KeyError:
             pass
     out = step.public(ctx)
@@ -165,7 +165,7 @@ def save_results(pid: str, sid: str, results: dict = Body(...)):
     ctx = runner.context(project, pr)
     if rec.get("jobs"):
         try:
-            ctx["job_params"] = runner.get_job(rec["jobs"][-1]).get("params") or {}
+            ctx["job_params"] = runner.job_for_step(runner.get_job(rec["jobs"][-1]), sid).get("params") or {}
         except KeyError:
             pass
     rec["computed"] = step.compute(rec["results"], ctx) if step.compute else {}
@@ -186,9 +186,10 @@ def generate(pid: str, sid: str, params: dict = Body(...)):
         job = runner.start(project, _printer(project["printer"]), step, params)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
-    rec = project.setdefault("steps", {}).setdefault(sid, {})
-    rec.setdefault("jobs", []).append(job["id"])
-    rec.setdefault("status", "started")
+    for s in [sid] + list(step.parts):  # a plate's print also shows on each part's page, to measure there
+        rec = project.setdefault("steps", {}).setdefault(s, {})
+        rec.setdefault("jobs", []).append(job["id"])
+        rec.setdefault("status", "started")
     store.save(project)
     return job
 

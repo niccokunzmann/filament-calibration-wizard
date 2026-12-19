@@ -57,54 +57,10 @@ The public key is `packaging/flatpak/flatpak-repo.gpg`; the private key goes int
 `repo/` with `GPG_PRIVATE_KEY=../child-time-keeper/flatpak-repo-private.asc`, `make site` builds the
 Pages site. Both refuse any other key.
 
-## Run it with Docker Compose
+## Run it from the source
 
-Needs Docker with Compose v2.
-
-```sh
-git clone <this repository> filament-calibration-wizard
-git clone <gcode-audit repository> gcode-audit      # next to it (until gcode-audit is on PyPI)
-cd filament-calibration-wizard
-docker compose up -d --build
-```
-
-Open http://localhost:8000. The first build takes a few minutes (the image is about 3.5 GB:
-PrusaSlicer and CadQuery's OpenCascade). Data (filaments, results, generated files) is in the
-volume `data`.
-
-Settings (environment or an `.env` file next to `compose.yaml`):
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `FCW_BIND` | `127.0.0.1` | address the port is published on; `0.0.0.0` for the whole network |
-| `FCW_PORT` | `8000` | port |
-| `GCODE_AUDIT_DIR` | `../gcode-audit` | where the gcode-audit source is |
-| `FCW_BOT_PROTECTION` | `1` | bot protection with [tollbooth](https://github.com/libcaptcha/tollbooth): `0` turns it off |
-| `FCW_SECRET` | (random, kept in the volume) | signs tollbooth's cookie |
-| `FCW_TRUSTED_PROXIES` | `*` | addresses whose `X-Forwarded-For` is believed; set your proxy's address if the port is published on `0.0.0.0` |
-
-Update: `git pull && docker compose up -d --build`. Backup: `docker compose cp wizard:/data ./backup`.
-
-**On a server**: the app has no logins. Keep `FCW_BIND=127.0.0.1` and put it behind a reverse
-proxy with authentication (Caddy `basicauth`, nginx `auth_basic`, or your SSO), with HTTPS.
-The container runs as a normal user with a read-only file system, no capabilities, and one
-test print at a time.
-
-**Bot protection**: on the web, a visitor's browser first shows a short "Verifying" page and solves a
-small proof-of-work (a second or two, no clicking), then gets a cookie for 7 days, bound to its IP address.
-tollbooth's rules refuse scanners (sqlmap, `.env`/`.git` probes) and give AI crawlers and headless
-browsers harder work; the API answers scripts with a JSON challenge. The cookie is marked `Secure`:
-serve the app over HTTPS (the reverse proxy above); plain HTTP only works on `localhost`.
-`src/fcwizard/botprotect.py` works around three bugs in tollbooth 0.3.9.2's ASGI part (header names,
-`CF-Worker: .*` matching every request, `scope["state"]`) and ignores `X-Forwarded-For` from clients.
-The desktop app does not use it.
-
-**Why not Alpine**: CadQuery's geometry kernel (OpenCascade, `cadquery-ocp`) is only built for
-glibc systems, so the image uses Debian (`python:3.12-slim-trixie`), which also has PrusaSlicer as a package.
-
-## Run it without Docker
-
-Needs Python 3.11 to 3.14 and PrusaSlicer 2.8 or newer on the PATH (`prusa-slicer`).
+The app is made as a desktop app (the Flatpak above). To work on it, you need Python 3.11 to 3.14 and
+PrusaSlicer 2.8 or newer on the PATH (`prusa-slicer`).
 
 ```sh
 make setup      # .venv with this app and ../gcode-audit
@@ -113,8 +69,8 @@ make run        # http://127.0.0.1:8000, data in ./data
 
 ## Development
 
-`make check` (format, lint, REUSE, tests), `make docker-test` (every test print through PrusaSlicer in the
-image). Decisions are logged in [docs/decisions.md](docs/decisions.md).
+`make check` (format, lint, REUSE, tests), `make flatpak flatpak-test` (build and install the Flatpak, then
+in it: test prints through PrusaSlicer and the safety check, and the window, inside it). Decisions are logged in [docs/decisions.md](docs/decisions.md).
 
 ## License
 

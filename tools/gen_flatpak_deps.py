@@ -6,7 +6,7 @@
 The Flatpak build has no network, so every wheel is a source with URL + sha256, in exactly the
 versions of uv.lock, for the Python of the GNOME runtime. gcode-audit and this app are built from
 source by their own modules. Packages that CadQuery pulls in but generating the test parts never
-imports are left out (the same list as in the Dockerfile).
+imports are left out (the ones the app never imports).
 
     make flatpak-deps
 """

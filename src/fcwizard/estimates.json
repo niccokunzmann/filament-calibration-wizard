@@ -1,4 +1,148 @@
 {
+ "anycubic-i3-mega": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 39
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 30
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 58
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 98
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 102
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 21
+  },
+  "retraction": {
+   "grams": 3.0,
+   "metres": 0.99,
+   "minutes": 26
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 62
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 86
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 40
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "anycubic-kobra": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 38
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 28
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 56
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 94
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 98
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 20
+  },
+  "retraction": {
+   "grams": 3.7,
+   "metres": 1.26,
+   "minutes": 33
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 59
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 79
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 39
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
  "anycubic-vyper": {
   "bridging": {
    "grams": 4.3,
@@ -25,6 +169,21 @@
    "metres": 2.55,
    "minutes": 59
   },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 99
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 103
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 21
+  },
   "retraction": {
    "grams": 3.2,
    "metres": 1.06,
@@ -43,7 +202,583 @@
   "temperature": {
    "grams": 8.0,
    "metres": 2.67,
-   "minutes": 87
+   "minutes": 88
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 40
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "artillery-genius": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 38
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 28
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 56
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 94
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 98
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 20
+  },
+  "retraction": {
+   "grams": 3.7,
+   "metres": 1.26,
+   "minutes": 33
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 59
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 79
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 39
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "artillery-sidewinder-x1": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 38
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 28
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 56
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.9,
+   "metres": 3.97,
+   "minutes": 95
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 98
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 20
+  },
+  "retraction": {
+   "grams": 3.7,
+   "metres": 1.26,
+   "minutes": 33
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 59
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 79
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 39
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "creality-cr-10": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 39
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 30
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 58
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.9,
+   "metres": 3.97,
+   "minutes": 98
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 102
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 21
+  },
+  "retraction": {
+   "grams": 3.0,
+   "metres": 0.99,
+   "minutes": 26
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 62
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 86
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 40
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "creality-ender-3": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 39
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 30
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 58
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 98
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 102
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 21
+  },
+  "retraction": {
+   "grams": 3.0,
+   "metres": 0.99,
+   "minutes": 26
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 62
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 86
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 40
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "creality-ender-3-s1": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 38
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 28
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 56
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 94
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 98
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 20
+  },
+  "retraction": {
+   "grams": 3.7,
+   "metres": 1.26,
+   "minutes": 33
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 59
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 79
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 39
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "creality-ender-3-v2": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 39
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 30
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 58
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 98
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 102
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 21
+  },
+  "retraction": {
+   "grams": 3.0,
+   "metres": 0.99,
+   "minutes": 26
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 62
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 86
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 40
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "creality-ender-5": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 39
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 30
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 58
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 98
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 102
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 21
+  },
+  "retraction": {
+   "grams": 3.0,
+   "metres": 0.99,
+   "minutes": 26
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 62
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 86
+  },
+  "tolerance": {
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 40
+  },
+  "volumetric_flow": {
+   "grams": 7.4,
+   "metres": 2.47,
+   "minutes": 42
+  }
+ },
+ "elegoo-neptune-2": {
+  "bridging": {
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 39
+  },
+  "cooling": {
+   "grams": 5.4,
+   "metres": 1.8,
+   "minutes": 30
+  },
+  "extrusion_multiplier": {
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
+  },
+  "linear_advance": {
+   "grams": 5.0,
+   "metres": 1.68,
+   "minutes": 22
+  },
+  "overhang": {
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 58
+  },
+  "plate_overhang_bridge": {
+   "grams": 11.8,
+   "metres": 3.97,
+   "minutes": 98
+  },
+  "plate_size_fit": {
+   "grams": 12.5,
+   "metres": 4.2,
+   "minutes": 102
+  },
+  "press_fit": {
+   "grams": 3.3,
+   "metres": 1.12,
+   "minutes": 21
+  },
+  "retraction": {
+   "grams": 3.0,
+   "metres": 0.99,
+   "minutes": 26
+  },
+  "retraction_speed": {
+   "grams": 3.5,
+   "metres": 1.19,
+   "minutes": 31
+  },
+  "shrinkage": {
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 62
+  },
+  "temperature": {
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 86
   },
   "tolerance": {
    "grams": 5.2,

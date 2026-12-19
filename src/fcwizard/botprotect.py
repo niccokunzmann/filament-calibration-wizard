@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Nicco Kunzmann
 """Bot protection for web serving, with tollbooth (https://github.com/libcaptcha/tollbooth, MIT).
 
-On (FCW_BOT_PROTECTION=1, the default of the Docker image), a visitor's browser solves a short
+On (FCW_BOT_PROTECTION=1; off by default, and the desktop app never uses it), a visitor's browser solves a short
 proof-of-work once (SHA256-Balloon, a second or two) and gets a signed cookie bound to its IP address
 for 7 days. tollbooth's default rules turn away scanners (sqlmap, .env/.git probes) and challenge AI
 crawlers and headless browsers harder. The API answers with a JSON challenge instead of the page.

@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from gcode_audit import audit
+from gcode_audit.keepout import check_keepout
 
 from . import estimate
 from . import steps as S
@@ -109,6 +110,12 @@ def build_argv(step: S.Step, params: dict, ctx: dict, outdir: Path) -> list[str]
     ]
     if step.tool != "temp_cli":
         argv += ["--nozzle-temp", str(S.nozzle_temp(ctx))]
+    return argv + ["--extra-slicer-args"] + slicer_extra(step, ctx)
+
+
+def slicer_extra(step: S.Step, ctx: dict) -> list[str]:
+    """PrusaSlicer options from earlier steps and the printer (shared by the tools and the plates)."""
+    pr, st = ctx["printer"], ctx["settings"]
     extra = ["--gcode-flavor=marlin2"]
     if "filament_diameter" in st:
         extra.append("--filament-diameter=%g" % st["filament_diameter"])
@@ -119,7 +126,99 @@ def build_argv(step: S.Step, params: dict, ctx: dict, outdir: Path) -> list[str]
         extra.append("--retract-speed=%g" % float(st.get("retraction_speed_mm_s", pr.suggest.get("retraction_speed", 35))))
     extra += list(step.slicer)
     extra += ["--start-gcode=" + pr.start_prusaslicer(), "--end-gcode=" + pr.end_prusaslicer()]
-    return argv + ["--extra-slicer-args"] + extra
+    return extra
+
+
+# ------------------------------------------------------------------ plates and own parts
+def is_plate(step: S.Step) -> bool:
+    """Built by this app (own part, or several parts on one plate) instead of one filament-calibrator tool."""
+    return bool(step.parts or step.own)
+
+
+def plate_parts(step: S.Step) -> list[S.Step]:
+    return [S.BY_ID[p] for p in step.parts] if step.parts else [step]
+
+
+def part_params(step: S.Step, params: dict, ctx: dict) -> dict:
+    """The parameters of each part: the plate's own step uses its params, the others their suggestions."""
+    return {p.id: (params if p is step else clean_params(p, {}, ctx)) for p in plate_parts(step)}
+
+
+def _part_stl(part: S.Step, params: dict, ctx: dict, work: Path, call) -> tuple[Path, dict | None]:
+    work.mkdir(parents=True, exist_ok=True)
+    if part.own == "press_fit":
+        stl, keep = work / "part.stl", work / "keepout.json"
+        call([sys.executable, "-m", "fcwizard.parts", "press_fit", str(stl), str(keep), fmt(params["slot_width"])], work)
+        return stl, json.loads(keep.read_text())
+    argv = build_argv(part, params, ctx, work)
+    call(
+        [sys.executable, "-m", "fcwizard.run_tool", "--preview", part.tool, *argv],
+        work,
+        dict(os.environ, FCW_MODEL=json.dumps(part.model)),
+    )
+    stls = sorted(work.glob("*.stl"))
+    if not stls:
+        raise ValueError("no 3D model for %s" % part.title)
+    return stls[0], None
+
+
+def plate_model(step: S.Step, params: dict, ctx: dict, work: Path, call) -> tuple[Path, list[dict]]:
+    """All parts placed on the bed as one STL (work/plate.stl) and the keep-out areas in bed coordinates."""
+    from fcwizard import plate
+
+    parts = []
+    for i, (sid, pp) in enumerate(part_params(step, params, ctx).items()):
+        part = S.BY_ID[sid]
+        stl, keep = _part_stl(part, pp, ctx, work / ("part%d" % i), call)
+        parts.append({"name": part.title, "tris": plate.read_stl(stl), "keepout": keep})
+    pr = ctx["printer"]
+    cx, cy = (float(v) for v in pr.bed_center.split(","))
+    tris, keeps = plate.layout(parts, pr.bed_x, pr.bed_y, (cx, cy))
+    out = work / "plate.stl"
+    plate.write_stl(out, tris)
+    return out, keeps
+
+
+def plate_slice_cmd(step: S.Step, ctx: dict, stl: Path, out: Path) -> list[str]:
+    import gcode_lib as gl
+
+    pr, st = ctx["printer"], ctx["settings"]
+    pre = S.preset(ctx)
+    t, bed = S.nozzle_temp(ctx), int(st.get("bed_temperature", pre["bed"]))
+    fan = int(st.get("fan_percent", pre["fan"]))
+    bx, by = pr.bed_x, pr.bed_y
+    return [
+        gl.find_prusaslicer_executable(),
+        "--printer-technology",
+        "FFF",
+        "--export-gcode",
+        "--output",
+        str(out),
+        "--center=" + pr.bed_center,
+        "--bed-shape=0x0,%gx0,%gx%g,0x%g" % (bx, bx, by, by),
+        "--max-print-height=%g" % pr.max_z,
+        "--nozzle-diameter=%g" % float(pr.nozzle),
+        "--layer-height=0.2",
+        "--first-layer-height=0.2",
+        "--extrusion-width=0.45",
+        "--skirts=1",
+        "--avoid-crossing-perimeters",
+        "--temperature=%d" % t,
+        "--first-layer-temperature=%d" % t,
+        "--bed-temperature=%d" % bed,
+        "--first-layer-bed-temperature=%d" % bed,
+        "--max-fan-speed=%d" % fan,
+        "--min-fan-speed=%d" % fan,
+        *slicer_extra(step, ctx),
+        str(stl),
+    ]
+
+
+def job_for_step(job: dict, sid: str) -> dict:
+    """A plate job as seen from one of its parts' steps: that part's parameters and levels."""
+    if sid in (job.get("part_params") or {}) and sid != job.get("step"):
+        job = dict(job, params=job["part_params"][sid], levels=(job.get("part_levels") or {}).get(sid))
+    return job
 
 
 def rewrite_firmware_retraction(text: str, default_speed: float) -> tuple[str, int]:
@@ -190,7 +289,7 @@ _preview_locks: dict[str, threading.Lock] = {}
 
 def preview(project: dict, printer, step: S.Step, raw_params: dict) -> Path:
     """The 3D model this step would print with these parameters (STL only, no slicing), cached."""
-    if not step.tool:
+    if not step.tool and not is_plate(step):
         raise ValueError("this step has no test print")
     ctx = context(project, printer)
     params = clean_params(step, raw_params, ctx)
@@ -207,6 +306,18 @@ def preview(project: dict, printer, step: S.Step, raw_params: dict) -> Path:
         work = d / "work"
         shutil.rmtree(work, ignore_errors=True)
         work.mkdir(parents=True)
+        if is_plate(step):
+
+            def call(cmd, cwd, env=None):
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=str(cwd), env=env)
+                if r.returncode != 0:
+                    raise ValueError("no 3D model: " + (r.stderr or r.stdout)[-400:].strip())
+                return r
+
+            stl, _keeps = plate_model(step, params, ctx, work, call)
+            shutil.move(str(stl), out)
+            shutil.rmtree(work, ignore_errors=True)
+            return out
         argv = build_argv(step, params, ctx, work)
         r = subprocess.run(
             [sys.executable, "-m", "fcwizard.run_tool", "--preview", step.tool, *argv],
@@ -245,6 +356,14 @@ def get_job(jid: str) -> dict:
     return json.loads(f.read_text())
 
 
+def _plate_info(step: S.Step, params: dict, ctx: dict) -> dict:
+    pp = part_params(step, params, ctx)
+    return {
+        "part_params": pp,
+        "part_levels": {sid: S.BY_ID[sid].levels(p) if S.BY_ID[sid].levels else None for sid, p in pp.items()},
+    }
+
+
 def start(project: dict, printer, step: S.Step, raw_params: dict) -> dict:
     ctx = context(project, printer)
     params = clean_params(step, raw_params, ctx)
@@ -264,6 +383,7 @@ def start(project: dict, printer, step: S.Step, raw_params: dict) -> dict:
         "files": {},
         "audit": None,
         "levels": step.levels(params) if step.levels else None,
+        **(_plate_info(step, params, ctx) if step.parts else {}),
         "gcode_name": "%s-%s-%s.gcode" % (base, slug(project.get("name") or project["id"]), printer.id),
         "stl_name": base + ".stl",
     }
@@ -312,45 +432,88 @@ def _update(jid: str, **kw) -> dict:
     return job
 
 
+class _Cancelled(Exception):
+    pass
+
+
+def _call(jid: str, cmd: list[str], cwd: Path, env: dict | None = None) -> subprocess.CompletedProcess:
+    """Run a command for a job; cancel() stops it with its whole process group (PrusaSlicer too)."""
+    p = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=str(cwd),
+        env=env or dict(os.environ, PYTHONUNBUFFERED="1"),
+        start_new_session=True,
+    )
+    with _lock:
+        _procs[jid] = p
+    try:
+        out, err = p.communicate(timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        _kill(p)
+        p.communicate()
+        raise
+    finally:
+        with _lock:
+            _procs.pop(jid, None)
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def _run_plate(jid: str, step: S.Step, params: dict, ctx: dict, work: Path) -> tuple[str, str | None]:
+    """Build every part, place them on the bed, slice them together. Returns (log, error or None)."""
+    logs = []
+
+    def call(cmd, cwd, env=None):
+        if get_job(jid).get("status") == "cancelled":
+            raise _Cancelled
+        r = _call(jid, cmd, cwd, env)
+        logs.append((r.stdout + r.stderr)[-4000:])
+        if r.returncode != 0:
+            raise ValueError("%s failed (exit %d)" % (Path(cmd[0]).name if cmd[1:2] != ["-m"] else cmd[2], r.returncode))
+        return r
+
+    try:
+        stl, keeps = plate_model(step, params, ctx, work, call)
+        if keeps:
+            (work / "keepout.json").write_text(json.dumps(keeps))
+        call(plate_slice_cmd(step, ctx, stl, work / "plate.gcode"), work)
+    except _Cancelled:
+        return "\n".join(logs), None
+    except (ValueError, OSError) as e:
+        return "\n".join(logs), str(e)
+    return "\n".join(logs)[-20000:], None
+
+
 def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
     d = job_dir(jid)
     work = d / "work"
     _update(jid, status="running", started=time.time())
-    argv = build_argv(step, params, ctx, work)
     if get_job(jid).get("status") == "cancelled":
         return
     try:
-        p = subprocess.Popen(
-            [sys.executable, "-m", "fcwizard.run_tool", step.tool, *argv],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            cwd=str(work),
-            env=dict(os.environ, PYTHONUNBUFFERED="1", FCW_MODEL=json.dumps(step.model)),
-            start_new_session=True,  # cancel stops PrusaSlicer too
-        )
-        with _lock:
-            _procs[jid] = p
-        try:
-            out, err = p.communicate(timeout=TIMEOUT)
-        except subprocess.TimeoutExpired:
-            _kill(p)
-            p.communicate()
-            raise
-        finally:
-            with _lock:
-                _procs.pop(jid, None)
+        if is_plate(step):
+            log, err = _run_plate(jid, step, params, ctx, work)
+        else:
+            argv = build_argv(step, params, ctx, work)
+            r = _call(
+                jid,
+                [sys.executable, "-m", "fcwizard.run_tool", step.tool, *argv],
+                work,
+                dict(os.environ, PYTHONUNBUFFERED="1", FCW_MODEL=json.dumps(step.model)),
+            )
+            log = (r.stdout + r.stderr)[-20000:]
+            err = None if r.returncode == 0 else fits_message(work, ctx["printer"]) or "the tool failed (exit %d)" % r.returncode
         if get_job(jid).get("status") == "cancelled":
             return
-        r = subprocess.CompletedProcess(p.args, p.returncode, out, err)
-        log = (r.stdout + r.stderr)[-20000:]
-        if r.returncode != 0:
-            err = fits_message(work, ctx["printer"]) or "the tool failed (exit %d)" % r.returncode
+        if err:
             _update(jid, status="failed", log=log, error=err, finished=time.time())
             return
     except subprocess.TimeoutExpired:
         _update(jid, status="failed", error="timed out after %d s" % TIMEOUT, finished=time.time())
         return
+    keeps = json.loads((work / "keepout.json").read_text()) if (work / "keepout.json").exists() else []
     job = get_job(jid)
     gcodes = [p for p in work.glob("*.gcode") if "_raw" not in p.name]
     stls = sorted(work.glob("*.stl"))
@@ -380,6 +543,13 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
         res = audit(str(gpath), printer=pr.audit_printer, material=material_of(ctx["project"]), **opts)
         rep = res.as_dict()
         rep["options"] = opts
+        for keep in keeps:  # e.g. the slot of the press-fit block: no travel may cross it
+            ok, msg, _ = check_keepout(str(gpath), keep)
+            if not ok:
+                rep["ok"] = False
+                rep["errors"].append(msg)
+                rep["error_count"] = rep.get("error_count", 0) + 1
+            rep.setdefault("notes", []).append(msg)
     except Exception as e:  # the audit must never be skipped silently
         rep = {"ok": False, "errors": ["the safety check crashed: %s" % e], "warnings": []}
     if rep["ok"]:

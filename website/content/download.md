@@ -18,7 +18,6 @@ Most Linux systems have it. If yours does not, see [flatpak.org/setup](https://f
 
 - **Single file:** the [latest release]({{< param "source" >}}/releases/latest) has
   `filament-calibration-wizard.flatpak`. Install it with `flatpak install --user filament-calibration-wizard.flatpak`.
-- **On a server:** the source code has a Docker Compose setup for a web version (without USB printing).
 - **Windows and macOS:** not yet. Tell us in an [issue]({{< param "source" >}}/issues) if you would use it.
 
 ## Printing over USB (optional)

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The Docker Compose web version is removed for now: the app is a desktop app (Flatpak).
+- Press-fit test (optional): a wedge slides into a tapered slot; the scale on top shows how much
+  tighter or looser your printer makes parts that slot together, and the app gives the gap for a
+  press fit, a sliding fit and a loose fit.
+- Combined prints: "Size and fit" (shrinkage and holes and pegs) and "Overhangs and bridges"
+  print several tests on one plate; each part is then measured on its own page.
+
 ## 0.1.0 (2026-12-19)
 
 - Website for beginners: filament-calibration-wizard.quelltext.eu (download, printers, changes, about).

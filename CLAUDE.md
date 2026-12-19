@@ -10,9 +10,10 @@ CC BY-NC-SA, so none of its text or files are copied). Test prints come from fil
 - src/fcwizard: steps.py (the steps, suggestions, formulas), runner.py (jobs, slicing in a subprocess,
   file names, audit), printers.py + printers/*.yaml (printer profiles, registered into gcode-lib at runtime),
   store.py (one YAML per filament under $FCW_DATA), app.py (API), static/ (frontend, three.js viewer).
-- Test prints need PrusaSlicer: `make docker-test` runs every test print in the image.
+- Test prints need PrusaSlicer: `make flatpak flatpak-test` runs test prints inside the installed Flatpak;
+  `make estimates` slices every test there too.
 - File names: `<test>-<parameters>-<filament>-<printer>.gcode` (printer last).
-- Docker: Debian (python:3.12-slim-trixie), not Alpine: cadquery-ocp has no musl builds.
+- The app ships as a desktop Flatpak only; the Docker setup was removed (decisions.md).
 
 ## Working here (agents MUST follow)
 - `make setup` once (venv, pre-commit hooks). `make check` before every commit: tests + all pre-commit hooks.
