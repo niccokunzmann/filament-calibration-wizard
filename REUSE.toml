@@ -26,3 +26,9 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = "packaging/flatpak/flatpak-repo.gpg"
 SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
 SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = ["src/fcwizard/static/guides/**"]
+SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+SPDX-FileComment = "rendered by make guides (tools/guides/) from the filament-calibrator test models"

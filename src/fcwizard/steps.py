@@ -40,12 +40,19 @@ class Param:
 class Field:
     name: str
     label: str
-    type: str = "float"  # float, floats, text, level (pick one of the printed values), levels
+    type: str = "float"  # float, floats, text, level (pick one of the printed values), per_level (one value per level)
     unit: str = ""
     help: str = ""
+    mark: str = ""  # the number or letter of this place in the step's pictures
 
     def public(self) -> dict:
-        return {k: getattr(self, k) for k in ("name", "label", "type", "unit", "help")}
+        return {k: getattr(self, k) for k in ("name", "label", "type", "unit", "help", "mark")}
+
+
+@dataclass
+class Picture:
+    file: str  # in static/guides/ (made by `make guides`)
+    caption: str
 
 
 @dataclass
@@ -65,6 +72,7 @@ class Step:
     extra: bool = False  # not in the guide: extra filament-calibrator test
     audit: dict = field(default_factory=dict)  # gcode-audit options for this test
     file_params: Callable | None = None  # params -> text for the file name, e.g. 230-190C
+    pictures: list[Picture] = field(default_factory=list)  # how to measure or what to look for
 
     def public(self, ctx) -> dict:
         return {
@@ -78,7 +86,18 @@ class Step:
             "extra": self.extra,
             "params": [p.public(ctx) for p in self.params],
             "results": [f.public() for f in self.results],
+            "pictures": [{"src": "/static/guides/" + p.file, "caption": p.caption} for p in self.pictures],
+            "default_levels": self.default_levels(ctx),
         }
+
+    def default_levels(self, ctx):
+        """The levels with the suggested parameters (before a test print was generated)."""
+        if not self.levels:
+            return None
+        try:
+            return self.levels({p.name: p.suggest(ctx) if p.suggest else None for p in self.params})
+        except (TypeError, ValueError, KeyError):
+            return None
 
 
 # ------------------------------------------------------------------ context helpers
@@ -114,13 +133,29 @@ def nums(v) -> list[float]:
     return [float(x) for x in v if str(x).strip() != ""]
 
 
+def numbered(res, names) -> list[float]:
+    """The values of the numbered fields that were filled in."""
+    return [float(res[n]) for n in names if res.get(n) not in (None, "")]
+
+
+def per_level(v) -> list:
+    """A per_level value: a list (or comma separated text) with one entry per level, "" when empty."""
+    if isinstance(v, str):
+        v = v.split(",")
+    return [None if x in (None, "") else float(x) for x in (v or [])]
+
+
 def r(x, n=3):
     return None if x is None else round(float(x), n)
 
 
 # ------------------------------------------------------------------ computations
+DIAMETER_PLACES = ["d%d" % i for i in range(1, 6)]
+EM_SIDES = ["wall_%d" % i for i in range(1, 5)]
+
+
 def c_diameter(res, ctx):
-    m = nums(res.get("measurements"))
+    m = numbered(res, DIAMETER_PLACES) or nums(res.get("measurements"))
     if len(m) < 3:
         return {"summary": "Enter at least 3 (better 5 or more) measurements."}
     avg = statistics.mean(m)
@@ -161,7 +196,7 @@ def c_la(res, ctx):
 
 
 def c_em(res, ctx):
-    m = nums(res.get("walls"))
+    m = numbered(res, EM_SIDES) or nums(res.get("walls"))
     if not m:
         return {"summary": "Measure the single wall at 4 or more places."}
     expected = float(res.get("expected") or round(ctx["printer"].nozzle * 1.125, 2))
@@ -216,15 +251,18 @@ def c_shrink(res, ctx):
 
 
 def c_tolerance(res, ctx):
-    nominal = nums(res.get("nominal")) or nums(ctx.get("job_params", {}).get("diameters", "3,5,8,10,12,15"))
-    holes, pegs = nums(res.get("holes")), nums(res.get("pegs"))
+    nominal = nums(ctx.get("job_params", {}).get("diameters", "3,5,8,10,12,15"))
+    holes, pegs = per_level(res.get("holes")), per_level(res.get("pegs"))
     s, out = {}, []
-    if holes:
-        d = statistics.mean(h - n for h, n in zip(holes, nominal))
+    hd = [h - n for h, n in zip(holes, nominal) if h is not None]
+    pd = [p - n for p, n in zip(pegs, nominal) if p is not None]
+    holes, pegs = hd, pd
+    if hd:
+        d = statistics.mean(hd)
         s["hole_offset_mm"] = r(d)
         out.append("holes %+.3f mm" % d)
-    if pegs:
-        d = statistics.mean(p - n for p, n in zip(pegs, nominal))
+    if pd:
+        d = statistics.mean(pd)
         s["peg_offset_mm"] = r(d)
         out.append("pegs %+.3f mm" % d)
     if holes and pegs:
@@ -255,8 +293,18 @@ STEPS: list[Step] = [
             "Measure with calipers at 5 or more places, turning the filament a little each time (it can be oval).",
             "Do not squeeze the filament with the calipers.",
         ],
-        results=[Field("measurements", "Measurements", "floats", "mm", "for example 1.74, 1.76, 1.75, 1.75, 1.74")],
+        results=[
+            Field(n, "Place %d" % (i + 1), "float", "mm", "for example 1.75" if i == 0 else "", mark=str(i + 1))
+            for i, n in enumerate(DIAMETER_PLACES)
+        ],
         compute=c_diameter,
+        pictures=[
+            Picture(
+                "diameter-places.jpg",
+                "Measure at 5 places ① to ⑤, about 20 cm apart. Turn the filament a quarter turn each time: it can be oval.",
+            ),
+            Picture("diameter.jpg", "Close the jaws gently around the filament (do not squeeze) and read the display."),
+        ],
     ),
     Step(
         "esteps",
@@ -271,12 +319,30 @@ STEPS: list[Step] = [
             "Measure the distance from the extruder entry to the mark.",
         ],
         results=[
-            Field("current_esteps", "Current E-steps", "float", "steps/mm"),
-            Field("mark_mm", "Mark distance", "float", "mm", "120 if you marked at 120 mm"),
+            Field("current_esteps", "Current E-steps", "float", "steps/mm", "M503 shows it in the line M92 ... E93.00"),
+            Field(
+                "mark_mm",
+                "Mark above the extruder entry",
+                "float",
+                "mm",
+                "before extruding; 120 if you marked at 120 mm",
+                mark="A",
+            ),
             Field("extruded_mm", "Extruded", "float", "mm", "100"),
-            Field("remaining_mm", "Distance to the mark afterwards", "float", "mm", "20 when exactly 100 mm came out"),
+            Field(
+                "remaining_mm",
+                "Extruder entry to the mark, afterwards",
+                "float",
+                "mm",
+                "20 when exactly 100 mm went in",
+                mark="B",
+            ),
         ],
         compute=c_esteps,
+        pictures=[
+            Picture("esteps-mark.jpg", "A: before extruding, mark the filament 120 mm above the extruder entry."),
+            Picture("esteps-measure.jpg", "B: after extruding 100 mm, measure from the extruder entry to the mark."),
+        ],
     ),
     Step(
         "linear_advance",
@@ -317,6 +383,9 @@ STEPS: list[Step] = [
         results=[LEVEL],
         levels=pa_levels,
         compute=c_la,
+        pictures=[
+            Picture("linear_advance-best.jpg", "Pick the level with the sharpest corners and no bulges or gaps after them.")
+        ],
         file_params=lambda p: "%g-%gK" % (float(p["start_pa"]), float(p["end_pa"])),
     ),
     Step(
@@ -333,13 +402,22 @@ STEPS: list[Step] = [
         ],
         params=[Param("cube_size", "Cube size", "float", "mm", min=20, max=60, suggest=lambda c: 40.0)],
         results=[
-            Field("walls", "Wall thickness", "floats", "mm", "for example 0.47, 0.46, 0.48, 0.47"),
+            *[
+                Field(n, "Side %d" % (i + 1), "float", "mm", "for example 0.47" if i == 0 else "", mark=str(i + 1))
+                for i, n in enumerate(EM_SIDES)
+            ],
             Field(
                 "expected", "Expected width", "float", "mm", "the line width the cube was sliced with (0.45 for a 0.4 mm nozzle)"
             ),
         ],
         compute=c_em,
         file_params=lambda p: "%gmm" % float(p["cube_size"]),
+        pictures=[
+            Picture(
+                "em-walls.jpg",
+                "Measure the single wall in the middle of each side ① to ④, at the top edge, away from the corners and the seam.",
+            )
+        ],
     ),
     Step(
         "temperature",
@@ -379,6 +457,12 @@ STEPS: list[Step] = [
         results=[Field("best", "Best temperature", "level", "C")],
         levels=lambda p: frange(float(p["start_temp"]), float(p["end_temp"]), -float(p["temp_step"])),
         compute=c_best("nozzle_temperature", "C"),
+        pictures=[
+            Picture(
+                "temperature-best.jpg",
+                "The bottom is hottest. Pick the level with a smooth surface, sharp overhangs and no strings.",
+            )
+        ],
         file_params=lambda p: "%s-%sC" % (p["start_temp"], p["end_temp"]),
     ),
     Step(
@@ -428,6 +512,11 @@ STEPS: list[Step] = [
         results=[Field("best", "Best retraction", "level", "mm")],
         levels=lambda p: frange(float(p["start_retraction"]), float(p["end_retraction"]), float(p["retraction_step"])),
         compute=c_best("retraction_mm", "mm"),
+        pictures=[
+            Picture(
+                "retraction-best.jpg", "Strings between the towers get fewer level by level. Take the first level without any."
+            )
+        ],
         file_params=lambda p: "%g-%gmm" % (float(p["start_retraction"]), float(p["end_retraction"])),
     ),
     Step(
@@ -459,6 +548,7 @@ STEPS: list[Step] = [
         results=[Field("best", "Best speed", "level", "mm/s")],
         levels=lambda p: frange(float(p["start_speed"]), float(p["end_speed"]), float(p["speed_step"])),
         compute=c_best("retraction_speed_mm_s", "mm/s"),
+        pictures=[Picture("retraction_speed-best.jpg", "Take the slowest speed without strings or blobs.")],
         file_params=lambda p: "%gmm-%g-%gmms" % (float(p["retraction_length"]), float(p["start_speed"]), float(p["end_speed"])),
     ),
     Step(
@@ -480,6 +570,9 @@ STEPS: list[Step] = [
         results=[Field("best", "Highest good flow", "level", "mm³/s")],
         levels=lambda p: frange(float(p["start_speed"]), float(p["end_speed"]), float(p["step"])),
         compute=c_best("max_volumetric_speed_mm3_s", "mm³/s", flow_extra),
+        pictures=[
+            Picture("volumetric_flow-best.jpg", "Find the first level with gaps or thin lines and take the level below it.")
+        ],
         file_params=lambda p: "%g-%gmm3s" % (float(p["start_speed"]), float(p["end_speed"])),
         audit={"no_air": True},
     ),
@@ -501,6 +594,12 @@ STEPS: list[Step] = [
         results=[Field("best", "Steepest clean angle", "level", "deg")],
         levels=lambda p: nums(p["angles"]),
         compute=c_overhang,
+        pictures=[
+            Picture(
+                "overhang-best.jpg",
+                "Look underneath: pick the steepest surface that is still smooth, without droops or loose lines.",
+            )
+        ],
         file_params=lambda p: "%g-%gdeg" % (min(nums(p["angles"])), max(nums(p["angles"]))),
         audit={"no_air": True},
     ),
@@ -534,6 +633,7 @@ STEPS: list[Step] = [
         results=[Field("best", "Best fan speed", "level", "%")],
         levels=lambda p: frange(float(p["start_fan"]), float(p["end_fan"]), float(p["fan_step"])),
         compute=c_best("fan_percent", "%"),
+        pictures=[Picture("cooling-best.jpg", "Pick the lowest fan speed whose overhangs are still clean.")],
         file_params=lambda p: "%s-%spct" % (p["start_fan"], p["end_fan"]),
     ),
     Step(
@@ -547,12 +647,13 @@ STEPS: list[Step] = [
         how=["Print the cross.", "Measure the X, Y and Z arms end to end."],
         params=[Param("arm_length", "Arm length", "float", "mm", min=50, max=200, suggest=lambda c: 100.0)],
         results=[
-            Field("arm_mm", "Arm length printed", "float", "mm"),
-            Field("x_mm", "X measured", "float", "mm"),
-            Field("y_mm", "Y measured", "float", "mm"),
-            Field("z_mm", "Z measured", "float", "mm"),
+            Field("arm_mm", "Arm length in the model", "float", "mm", "the arm length you generated (100)"),
+            Field("x_mm", "X arm", "float", "mm", "end to end", mark="X"),
+            Field("y_mm", "Y arm", "float", "mm", "end to end", mark="Y"),
+            Field("z_mm", "Z arm (height)", "float", "mm", "bed to top", mark="Z"),
         ],
         compute=c_shrink,
+        pictures=[Picture("shrinkage.jpg", "Measure each arm from end to end: X, Y and the height Z.")],
         file_params=lambda p: "%gmm" % float(p["arm_length"]),
     ),
     Step(
@@ -566,11 +667,17 @@ STEPS: list[Step] = [
         how=["Print the plate with holes and pegs.", "Measure every hole and peg in the order of the nominal sizes."],
         params=[Param("diameters", "Diameters", "floats", "mm", suggest=lambda c: "3,5,8,10,12,15")],
         results=[
-            Field("nominal", "Nominal sizes", "floats", "mm"),
-            Field("holes", "Holes measured", "floats", "mm"),
-            Field("pegs", "Pegs measured", "floats", "mm"),
+            Field("holes", "Holes", "per_level", "mm", "the small upper jaws inside each hole"),
+            Field("pegs", "Pegs", "per_level", "mm", "the big lower jaws around each peg"),
         ],
+        levels=lambda p: nums(p["diameters"]),
         compute=c_tolerance,
+        pictures=[
+            Picture(
+                "tolerance-holes.jpg", "Holes ① to ⑥ from the smallest: the upper jaws inside the hole, opened until they touch."
+            ),
+            Picture("tolerance-pegs.jpg", "Pegs ① to ⑥ from the smallest: the lower jaws around the peg."),
+        ],
         file_params=lambda p: "%g-%gmm" % (min(nums(p["diameters"])), max(nums(p["diameters"]))),
     ),
     Step(
@@ -595,6 +702,7 @@ STEPS: list[Step] = [
         results=[Field("best", "Longest good bridge", "level", "mm")],
         levels=lambda p: nums(p["spans"]),
         compute=c_best("max_bridge_mm", "mm"),
+        pictures=[Picture("bridging-best.jpg", "Look underneath: pick the longest bridge that is still flat.")],
         file_params=lambda p: "%g-%gmm" % (min(nums(p["spans"])), max(nums(p["spans"]))),
         audit={"bridge_max": 200.0, "no_air": True},
     ),

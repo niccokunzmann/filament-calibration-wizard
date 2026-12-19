@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import os
 from pathlib import Path
 
@@ -186,6 +187,20 @@ def generate(pid: str, sid: str, params: dict = Body(...)):
     rec.setdefault("status", "started")
     store.save(project)
     return job
+
+
+@app.get("/api/projects/{pid}/steps/{sid}/preview.stl")
+def preview(pid: str, sid: str, params: str = "{}"):
+    """The 3D model the test print would have with these parameters (JSON), before generating it."""
+    project, step = _project(pid), _step(sid)
+    try:
+        raw = json.loads(params)
+        if not isinstance(raw, dict):
+            raise ValueError("params must be an object")
+        path = runner.preview(project, _printer(project["printer"]), step, raw)
+    except (ValueError, json.JSONDecodeError) as e:
+        raise HTTPException(400, str(e)) from None
+    return FileResponse(path, media_type="model/stl", filename="%s-preview.stl" % step.short)
 
 
 @app.get("/api/jobs/{jid}")

@@ -5,6 +5,8 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 
@@ -28,7 +30,9 @@ def test_flow(tmp_path):
     assert p["id"] == "wood-pla-walnut"
     s = c.get("/api/projects/%s/steps/temperature" % p["id"]).json()
     assert {f["name"]: f["value"] for f in s["step"]["params"]}["start_temp"] == 230
-    r = c.put("/api/projects/%s/steps/diameter" % p["id"], json={"measurements": "1.75,1.74,1.76,1.75,1.75"}).json()
+    r = c.put(
+        "/api/projects/%s/steps/diameter" % p["id"], json={"d1": "1.75", "d2": "1.74", "d3": "1.76", "d4": "1.75", "d5": "1.75"}
+    ).json()
     assert r["record"]["status"] == "done"
     r = c.put("/api/projects/%s/steps/temperature" % p["id"], json={"best": "200"}).json()
     s = c.get("/api/projects/%s/steps/retraction_speed" % p["id"]).json()
@@ -40,3 +44,16 @@ def test_flow(tmp_path):
     assert c.post("/api/projects/%s/steps/diameter/generate" % p["id"], json={}).status_code == 400
     assert c.post("/api/projects/%s/steps/retraction/generate" % p["id"], json={"end_retraction": 30}).status_code == 400
     assert c.delete("/api/projects/%s" % p["id"]).json()["ok"]
+
+
+def test_preview_model(tmp_path):
+    """The 3D preview of a test print: an STL, cached, and a 400 for bad parameters."""
+    pytest.importorskip("cadquery")
+    c = client(tmp_path)
+    p = c.post("/api/projects", json={"name": "t", "type": "PLA", "printer": "anycubic-vyper"}).json()
+    url = "/api/projects/%s/steps/tolerance/preview.stl" % p["id"]
+    r = c.get(url, params={"params": '{"diameters": "3,5"}'})
+    assert r.status_code == 200 and r.content[:5] != b"<!DOC" and len(r.content) > 1000
+    assert c.get(url, params={"params": '{"diameters": "3,5"}'}).content == r.content
+    assert c.get(url, params={"params": "[1]"}).status_code == 400
+    assert c.get("/api/projects/%s/steps/diameter/preview.stl" % p["id"]).status_code == 400

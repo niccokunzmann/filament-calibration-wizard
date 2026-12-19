@@ -4,6 +4,14 @@
 
 Decisions that are not obvious from the code, newest first, with the reason.
 
+## 2026-12-19 — measuring pictures
+
+- **Pictures are rendered, not photographed**: `make guides` builds the real test models, renders them in
+  Blender with a modelled caliper and puts numbered badges on them, so pictures always match the models
+  and the field numbers. Photos of real prints can replace them later.
+- **3D preview without slicing**: the tool runs with its slicer call stopped after the STL is written
+  (run_tool --preview), cached per parameter set, so the preview takes 2-15 s instead of a full slice.
+
 ## 2026-12-19
 
 - **Bot protection with tollbooth** (user: "use the bot blocker lib from pypi for web serving", then "tollbooth is cool"): on by default in the Docker image, off in the desktop app. tollbooth 0.3.9.2's ASGI part refused every request (its rules look up "CF-Worker"/"Accept" but ASGI header names are lower case, and `CF-Worker: .*` also matches a missing header) and crashed on every request it let through (`state.tollbooth = …` on Starlette's dict): botprotect.py loads its default rules with lower-case names and `.+`, and gives it a state dict that takes attributes. It also trusts the first `X-Forwarded-For` entry, which clients can set: the header is removed and uvicorn's proxy handling (FORWARDED_ALLOW_IPS) decides the address. Worth reporting upstream.

@@ -5,6 +5,7 @@ and check the G-code with gcode-audit before anyone can download it."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -178,6 +179,44 @@ def fits_message(work: Path, printer) -> str | None:
                     printer.bed_y,
                 )
     return None
+
+
+_preview_locks: dict[str, threading.Lock] = {}
+
+
+def preview(project: dict, printer, step: S.Step, raw_params: dict) -> Path:
+    """The 3D model this step would print with these parameters (STL only, no slicing), cached."""
+    if not step.tool:
+        raise ValueError("this step has no test print")
+    ctx = context(project, printer)
+    params = clean_params(step, raw_params, ctx)
+    key = hashlib.sha256(
+        json.dumps([step.id, params, project.get("type", "PLA"), printer.id], sort_keys=True).encode()
+    ).hexdigest()[:24]
+    d = data_dir() / "previews" / key
+    out = d / "model.stl"
+    with _lock:
+        lock = _preview_locks.setdefault(key, threading.Lock())
+    with lock:
+        if out.exists():
+            return out
+        work = d / "work"
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir(parents=True)
+        argv = build_argv(step, params, ctx, work)
+        r = subprocess.run(
+            [sys.executable, "-m", "fcwizard.run_tool", "--preview", step.tool, *argv],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=str(work),
+        )
+        stls = sorted(work.glob("*.stl"))
+        if r.returncode != 0 or not stls:
+            raise ValueError("no 3D model: " + (r.stderr or r.stdout)[-400:].strip())
+        shutil.move(str(stls[0]), out)
+        shutil.rmtree(work, ignore_errors=True)
+        return out
 
 
 def job_dir(jid: str) -> Path:

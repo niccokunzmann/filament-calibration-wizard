@@ -9,6 +9,7 @@ MANIFEST := packaging/flatpak/$(APP_ID).yml
 BUILDER  ?= flatpak run --user org.flatpak.Builder
 
 .PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site
+.PHONY: guides
 .PHONY: help setup run test test-print docker docker-test up down logs format lint reuse check build clean
 help:
 	@echo "make setup        venv (filament-calibrator, gcode-audit from $(AUDIT), FastAPI) + git hooks"
@@ -21,6 +22,7 @@ help:
 	@echo "make site         the GitHub Pages site (Flatpak repository + install page) in site/"
 	@echo "make flatpak-sign sign repo/ with the key shared with child-time-keeper (GPG_PRIVATE_KEY=...)"
 	@echo "make flatpak-test generate a test print inside the installed Flatpak"
+	@echo "make guides       the measuring pictures (static/guides/*.jpg): models, Blender render, numbers (BLENDER=...)"
 	@echo "make check        format check, lint, REUSE, secrets, tests (run before every commit)"
 	@echo "make build        wheel + sdist in dist/"
 setup:
@@ -53,6 +55,11 @@ reuse:
 	reuse lint -q
 check: test
 	uvx pre-commit run --all-files
+BLENDER ?= blender
+guides:
+	$(PY) -I tools/guides/models.py build/guides
+	$(BLENDER) --background --python-exit-code 1 --python $(CURDIR)/tools/guides/render.py -- $(CURDIR)/build/guides
+	$(PY) -I tools/guides/compose.py build/guides src/fcwizard/static/guides
 build:
 	rm -rf dist && uv build -q
 clean:

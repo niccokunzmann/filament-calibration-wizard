@@ -4,6 +4,7 @@
 
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -100,3 +101,23 @@ def test_firmware_retraction_rewrite():
     assert "G1 E-2.0000 F2400 ; retract" in out and "G1 E2.0000 F2400 ; unretract" in out
     assert "M83\nG1 E-3.0000 F1800 ; retract\nM82" in out  # absolute E: wrapped in M83/M82
     assert "\nG10" not in out and "\nM207" not in out
+
+
+def test_numbered_fields_and_pictures():
+    from fcwizard import printers
+
+    pr = printers.register_all()["anycubic-vyper"]
+    ctx = {"project": {"type": "PLA"}, "printer": pr, "settings": {}}
+    d = S.BY_ID["diameter"]
+    assert [f.mark for f in d.results] == ["1", "2", "3", "4", "5"]
+    assert S.c_diameter({"d1": "1.74", "d2": "1.76", "d3": "1.75"}, ctx)["settings"]["filament_diameter"] == 1.75
+    assert S.c_diameter({"measurements": "1.74,1.76,1.75"}, ctx)["settings"]["filament_diameter"] == 1.75  # older projects
+    em = S.c_em({"wall_1": "0.5", "wall_2": "0.5", "expected": "0.45"}, ctx)
+    assert em["settings"]["extrusion_multiplier"] == 0.9
+    tol = S.c_tolerance({"holes": ["2.8", "", "7.8"], "pegs": "3.1,5.1"}, {**ctx, "job_params": {"diameters": "3,5,8"}})
+    assert tol["settings"]["hole_offset_mm"] == -0.2 and tol["settings"]["peg_offset_mm"] == 0.1
+    assert S.BY_ID["tolerance"].public(ctx)["default_levels"] == [3, 5, 8, 10, 12, 15]
+    static = Path(S.__file__).parent / "static" / "guides"
+    for st in S.STEPS:
+        for p in st.pictures:
+            assert (static / p.file).exists(), p.file

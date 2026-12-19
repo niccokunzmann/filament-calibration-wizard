@@ -4,7 +4,6 @@
 const main = document.getElementById("main");
 const crumbs = document.getElementById("crumbs");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-let viewerCleanup = null;
 
 async function api(path, opts = {}) {
   const r = await fetch("/api" + path, {headers: {"Content-Type": "application/json"}, ...opts});
@@ -52,7 +51,7 @@ async function home() {
     try {
       const p = await api("/projects", {method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(ev.target)))});
       location.hash = "#/f/" + p.id;
-    } catch (e) { alert(e.message); }
+    } catch (e) { await ask(e.message, {ok: "OK", cancel: null}); }
   };
 }
 
@@ -78,7 +77,7 @@ async function project(pid) {
       <button class="secondary" id="del">Delete this filament</button></p>
     <div class="card muted">${esc(p.printer_profile.notes || "")}</div>`;
   document.getElementById("del").onclick = async () => {
-    if (!confirm("Delete " + p.name + " and its results?")) return;
+    if (!(await ask(`Delete “${p.name}” and all its results?`, {ok: "Delete", danger: true}))) return;
     await api("/projects/" + pid, {method: "DELETE"});
     location.hash = "#/";
   };
@@ -93,14 +92,24 @@ function inputFor(f, value) {
   return `<input name="${f.name}" value="${esc(v)}" ${num ? 'inputmode="decimal"' : ""} ${f.min != null ? `min="${f.min}"` : ""} ${f.max != null ? `max="${f.max}"` : ""}>`;
 }
 
+const markHtml = (m) => (m ? `<span class="mark">${esc(m)}</span>` : "");
+
 function field(f, value, levels) {
   let control;
+  if (f.type === "per_level") {
+    const vals = Array.isArray(value) ? value : String(value ?? "").split(",");
+    control = levels && levels.length
+      ? `<div class="perlevel">${levels.map((l, i) => `<label>${markHtml(String(i + 1))}<span>${esc(l)} ${esc(f.unit)}</span>
+          <input name="${f.name}.${i}" value="${esc(vals[i] ?? "")}" inputmode="decimal"></label>`).join("")}</div>`
+      : '<p class="muted">Generate the test print first.</p>';
+    return `<div class="wide"><label>${esc(f.label)}${f.unit ? ` (${esc(f.unit)})` : ""}</label>${control}${f.help ? `<small class="muted">${esc(f.help)}</small>` : ""}</div>`;
+  }
   if (f.type === "level" && levels && levels.length) {
     control = `<div class="levels">${levels.map((l) => `<label><input type="radio" name="${f.name}" value="${l}" ${String(l) === String(value) ? "checked" : ""}>${l}</label>`).join("")}</div>`;
   } else {
     control = inputFor(f, value);
   }
-  return `<div><label>${esc(f.label)}${f.unit ? ` (${esc(f.unit)})` : ""}</label>${control}${f.help ? `<small class="muted">${esc(f.help)}</small>` : ""}</div>`;
+  return `<div><label>${markHtml(f.mark)}${esc(f.label)}${f.unit ? ` (${esc(f.unit)})` : ""}</label>${control}${f.help ? `<small class="muted">${esc(f.help)}</small>` : ""}</div>`;
 }
 
 async function stepPage(pid, sid) {
@@ -108,7 +117,8 @@ async function stepPage(pid, sid) {
   const st = d.step, rec = d.record || {}, results = rec.results || {};
   setCrumbs([[p.name, "#/f/" + pid], [st.title, null]]);
   const lastJob = d.jobs[d.jobs.length - 1];
-  const levels = (lastJob && lastJob.levels) || null;
+  const levels = (lastJob && lastJob.levels) || st.default_levels || null;
+  const pictures = (st.pictures || []).map((p) => `<figure><img src="${esc(p.src)}" alt="" loading="lazy"><figcaption>${esc(p.caption)}</figcaption></figure>`).join("");
   const idx = p.step_list.findIndex((s) => s.id === sid);
   const next = p.step_list[idx + 1];
   main.innerHTML = `
@@ -119,14 +129,35 @@ async function stepPage(pid, sid) {
     ${st.kind === "print" ? `<div class="card"><h2>1. Make the test print</h2>
       <form id="gen" class="grid">${st.params.map((f) => field(f, f.value)).join("")}
         <div><label>&nbsp;</label><button id="genbtn">Generate</button></div></form>
+      <p id="pvstate" class="muted">The 3D model these settings make:</p><div id="preview" class="viewer"></div>
       <div id="job"></div></div>` : ""}
     <div class="card"><h2>${st.kind === "print" ? "2. What you see" : "Your measurements"}</h2>
+      ${pictures ? `<div class="pictures">${pictures}</div>` : ""}
       <form id="res" class="grid">${st.results.map((f) => field(f, results[f.name], levels)).join("")}
         <div><label>&nbsp;</label><button>Save</button></div></form>
       <div id="computed">${computedHtml(rec.computed)}</div></div>
     <p class="row"><a class="button secondary" href="#/f/${esc(pid)}">All steps</a>
       ${next ? `<a class="button" href="#/f/${esc(pid)}/${next.id}">Next: ${esc(next.title)}</a>` : ""}</p>`;
   if (st.kind === "print") {
+    const form = document.getElementById("gen");
+    let timer = null, shown = "";
+    const preview = async () => {
+      const params = JSON.stringify(Object.fromEntries(new FormData(form)));
+      if (params === shown) return;
+      shown = params;
+      const state = document.getElementById("pvstate");
+      state.textContent = "Building the 3D model…";
+      const url = `/api/projects/${pid}/steps/${sid}/preview.stl?params=${encodeURIComponent(params)}`;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+        if (shown !== params) return;  // the settings changed meanwhile
+        await showStl(await r.arrayBuffer(), document.getElementById("preview"));
+        state.textContent = "The 3D model these settings make (drag to turn, scroll to zoom):";
+      } catch (e) { state.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+    };
+    form.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(preview, 900); });
+    preview();
     document.getElementById("gen").onsubmit = async (ev) => {
       ev.preventDefault();
       const btn = document.getElementById("genbtn");
@@ -140,7 +171,12 @@ async function stepPage(pid, sid) {
   }
   document.getElementById("res").onsubmit = async (ev) => {
     ev.preventDefault();
-    const r = await api(`/projects/${pid}/steps/${sid}`, {method: "PUT", body: JSON.stringify(Object.fromEntries(new FormData(ev.target)))});
+    const out = {};
+    for (const [k, v] of new FormData(ev.target)) {
+      const m = k.match(/^(.+)\.(\d+)$/);
+      if (m) (out[m[1]] ||= [])[+m[2]] = v; else out[k] = v;
+    }
+    const r = await api(`/projects/${pid}/steps/${sid}`, {method: "PUT", body: JSON.stringify(out)});
     document.getElementById("computed").innerHTML = computedHtml(r.record.computed);
   };
 }
@@ -175,20 +211,19 @@ async function watchJob(jid, done) {
         ${files.stl ? `<a class="button secondary" href="/api/jobs/${jid}/files/${encodeURIComponent(files.stl)}">Download STL</a>` : ""}</p>
       ${files.gcode ? `<p class="muted">${esc(files.gcode)}: copy it to the printer's SD card and print it.</p>` : ""}
       ${j.levels ? `<p class="muted">Levels from the bottom: ${j.levels.map(esc).join(", ")}</p>` : ""}
-      ${files.stl ? '<div id="viewer"></div>' : ""}`;
-    if (files.stl) showStl(`/api/jobs/${jid}/files/${encodeURIComponent(files.stl)}`);
+`;
     if (done) done();
     return;
   }
 }
 
-async function showStl(url) {
+async function showStl(data, el) {
   const THREE = await import("three");
   const {STLLoader} = await import("three/addons/STLLoader.js");
   const {OrbitControls} = await import("three/addons/OrbitControls.js");
-  const el = document.getElementById("viewer");
   if (!el) return;
-  if (viewerCleanup) viewerCleanup();
+  if (el._cleanup) el._cleanup();
+  el.innerHTML = "";
   const renderer = new THREE.WebGLRenderer({antialias: true});
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(el.clientWidth, el.clientHeight);
@@ -199,7 +234,7 @@ async function showStl(url) {
   camera.up.set(0, 0, 1);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1, -1, 2); scene.add(sun);
-  const geo = new STLLoader().parse(await (await fetch(url)).arrayBuffer());
+  const geo = new STLLoader().parse(typeof data === "string" ? await (await fetch(data)).arrayBuffer() : data);
   geo.computeBoundingBox();
   const bb = geo.boundingBox, c = new THREE.Vector3(); bb.getCenter(c);
   geo.translate(-c.x, -c.y, -bb.min.z);
@@ -213,7 +248,21 @@ async function showStl(url) {
   let alive = true;
   const loop = () => { if (!alive || !el.isConnected) return renderer.dispose(); controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); };
   loop();
-  viewerCleanup = () => { alive = false; };
+  el._cleanup = () => { alive = false; };
+}
+
+// The app's own dialog (the browser's confirm/alert shows the page address).
+function ask(text, {ok = "OK", cancel = "Cancel", danger = false} = {}) {
+  return new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.className = "ask";
+    d.innerHTML = `<p>${esc(text)}</p><form method="dialog" class="row">
+      ${cancel ? `<button value="no" class="secondary">${esc(cancel)}</button>` : ""}
+      <button value="yes" class="${danger ? "danger" : ""}" autofocus>${esc(ok)}</button></form>`;
+    d.addEventListener("close", () => { resolve(d.returnValue === "yes"); d.remove(); });
+    document.body.appendChild(d);
+    d.showModal();
+  });
 }
 
 // A short message at the bottom (the desktop app reports saved downloads with it).
@@ -227,7 +276,7 @@ window.fcwNotice = (text) => {
 
 // ------------------------------------------------------------------ router
 async function route() {
-  if (viewerCleanup) { viewerCleanup(); viewerCleanup = null; }
+  document.querySelectorAll(".viewer").forEach((e) => e._cleanup && e._cleanup());
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   try {
     if (parts[0] === "f" && parts.length === 2) await project(parts[1]);
