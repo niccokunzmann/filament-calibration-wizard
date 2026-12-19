@@ -17,7 +17,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, botprotect, printers, runner, store
+from . import __version__, botprotect, printers, runner, store, usb
 from . import steps as S
 
 STATIC = Path(__file__).parent / "static"
@@ -275,3 +275,104 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# -- the printer on USB (desktop app only: FCW_USB=1) ----------------------------------------------
+USB = usb.Usb()
+
+
+def usb_enabled() -> bool:
+    return os.environ.get("FCW_USB", "").lower() in ("1", "true", "yes", "on")
+
+
+def _usb_check():
+    if not usb_enabled():
+        raise HTTPException(404, "USB printing is only in the desktop app")
+
+
+def _fake() -> bool:
+    return os.environ.get("FCW_FAKE_PRINTER", "").lower() in ("1", "true", "yes", "on", "only")
+
+
+def _fake_only() -> bool:
+    """FCW_FAKE_PRINTER=only: real serial ports are neither listed nor opened (tests next to a printing printer)."""
+    return os.environ.get("FCW_FAKE_PRINTER", "").lower() == "only"
+
+
+@app.get("/api/usb")
+def usb_state():
+    if not usb_enabled():
+        return {"enabled": False}
+    ports = [] if _fake_only() else usb.ports()
+    if _fake():
+        ports.append({"device": "fake", "description": "pretend printer (FCW_FAKE_PRINTER)"})
+    return {"enabled": True, "ports": ports, "status": USB.status()}
+
+
+@app.post("/api/usb/connect")
+def usb_connect(body: dict = Body(...)):
+    _usb_check()
+    dev = str(body.get("device") or "")
+    pr = _printer(str(body.get("printer") or "anycubic-vyper"))
+    try:
+        if dev == "fake" and _fake():
+            from .fake_marlin import FakeMarlin
+
+            return USB.connect(dev, pr, transport=FakeMarlin())
+        if _fake_only() or dev not in {p["device"] for p in usb.ports()}:
+            raise HTTPException(400, "no such port")
+        return USB.connect(dev, pr)
+    except (usb.UsbError, OSError) as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.post("/api/usb/disconnect")
+def usb_disconnect():
+    _usb_check()
+    try:
+        USB.disconnect()
+    except usb.UsbError as e:
+        raise HTTPException(400, str(e)) from None
+    return USB.status()
+
+
+@app.post("/api/usb/action")
+def usb_action(body: dict = Body(...)):
+    _usb_check()
+    try:
+        return usb.action(USB.need(), str(body.get("name")), dict(body.get("args") or {}))
+    except usb.UsbError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.post("/api/usb/print")
+def usb_print(body: dict = Body(...)):
+    """Print a test print this app generated, only if the safety check passed."""
+    _usb_check()
+    try:
+        job = runner.get_job(str(body.get("job")))
+    except KeyError:
+        raise HTTPException(404, "no such job") from None
+    name = (job.get("files") or {}).get("gcode")
+    if not name or not (job.get("audit") or {}).get("ok"):
+        raise HTTPException(400, "this G-code did not pass the safety check")
+    try:
+        p = USB.need()
+        if p.profile is not None and p.profile.id != job["printer"]:
+            raise usb.UsbError("this G-code is for the %s" % job["printer"])
+        p.print_file(runner.job_dir(job["id"]) / name, job["gcode_name"], job.get("levels"))
+    except usb.UsbError as e:
+        raise HTTPException(400, str(e)) from None
+    return USB.status()
+
+
+@app.post("/api/usb/{what}")
+def usb_control(what: str):
+    _usb_check()
+    if what not in ("pause", "resume", "stop"):
+        raise HTTPException(404, "unknown")
+    try:
+        getattr(USB.need(), what)()
+    except usb.UsbError as e:
+        raise HTTPException(400, str(e)) from None
+    return USB.status()

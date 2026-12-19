@@ -57,3 +57,15 @@ button.danger { background: var(--bad); border-color: var(--bad); }
 .tunes .setting { font-weight: 600; }
 .tunes .gain { margin: 0 .3rem 0 0; }
 .tunes ul.tl { margin: .3rem 0 0; padding-left: 1.2rem; }
+button.printer { margin-left: auto; background: transparent; color: var(--fg); border: 1px solid var(--line); font-size: .85rem; padding: .3rem .7rem; }
+.dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: #aaa; margin-right: .3rem; }
+.dot.on { background: #2e7d32; }
+.tabs { display: flex; gap: .3rem; margin-bottom: .6rem; }
+.tab { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+.tab.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.progress { height: .8rem; border-radius: 99px; background: var(--line); overflow: hidden; }
+.progress div { height: 100%; background: var(--accent); transition: width .5s; }
+.printit { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .5rem; }
+dialog.printer { max-width: 34rem; }
+dialog.printer pre { max-height: 14rem; overflow: auto; font-size: .75rem; }
+.row.end { justify-content: flex-end; }

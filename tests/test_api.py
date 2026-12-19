@@ -57,3 +57,21 @@ def test_preview_model(tmp_path):
     assert c.get(url, params={"params": '{"diameters": "3,5"}'}).content == r.content
     assert c.get(url, params={"params": "[1]"}).status_code == 400
     assert c.get("/api/projects/%s/steps/diameter/preview.stl" % p["id"]).status_code == 400
+
+
+def test_usb_api(tmp_path, monkeypatch):
+    c = client(tmp_path)
+    assert c.get("/api/usb").json() == {"enabled": False}
+    assert c.post("/api/usb/connect", json={"device": "fake"}).status_code == 404
+    monkeypatch.setenv("FCW_USB", "1")
+    monkeypatch.setenv("FCW_FAKE_PRINTER", "only")
+    assert [p["device"] for p in c.get("/api/usb").json()["ports"]] == ["fake"]  # real ports hidden
+    assert c.post("/api/usb/connect", json={"device": "/dev/ttyUSB0"}).status_code == 400  # and never opened
+    assert c.post("/api/usb/connect", json={"device": "/dev/nothere"}).status_code == 400
+    st = c.post("/api/usb/connect", json={"device": "fake", "printer": "anycubic-vyper"}).json()
+    assert st["connected"]
+    assert c.post("/api/usb/action", json={"name": "read_settings"}).json()["esteps"] == 93.0
+    assert c.post("/api/usb/action", json={"name": "preheat", "args": {"nozzle": 999}}).status_code == 400
+    assert c.post("/api/usb/action", json={"name": "rm -rf"}).status_code == 400
+    assert c.post("/api/usb/print", json={"job": "nojob"}).status_code == 404
+    assert c.post("/api/usb/disconnect").json()["connected"] is False

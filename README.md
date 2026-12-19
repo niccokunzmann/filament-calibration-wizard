@@ -18,6 +18,16 @@ measure, print a small test, look at it, type in what you see, and get the slice
 Printers: Anycubic Vyper so far. Another printer is one YAML file (see
 `src/fcwizard/printers/anycubic-vyper.yaml`) plus its model in gcode-audit.
 
+## Printer on USB (desktop app)
+
+The desktop app can drive the printer over USB: every test print has a walk-through for the SD card
+or for USB (heat, home, print line by line with progress, pause, stop), and the E-steps step reads the
+current value (M503), pushes 100 mm through a hot nozzle and saves the new value (M92, M500) after you
+confirm. Only test prints that passed gcode-audit and a short list of checked actions are sent: there
+is no free G-code console. Connecting can restart the printer: do not connect while it prints from the
+SD card. Linux needs access to serial ports (group `dialout`); on Qubes attach the USB device to the qube.
+`FCW_FAKE_PRINTER=1` adds a pretend printer, `=only` hides real ports (for tests next to a printing printer).
+
 ## Install the desktop app (Flatpak)
 
 The app in its own window, with PrusaSlicer included (from Flathub's PrusaSlicer). Nothing is

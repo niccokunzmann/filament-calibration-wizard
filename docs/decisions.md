@@ -4,6 +4,16 @@
 
 Decisions that are not obvious from the code, newest first, with the reason.
 
+## 2026-12-19 — printer on USB
+
+- **Only audited prints and fixed actions over USB, no console**: a mistyped command (or an agent) cannot
+  crash the head or overheat the nozzle. Values are checked against the printer profile; extruding always
+  waits for the nozzle temperature first (M109).
+- **USB is off in the web server** (FCW_USB, set by the desktop app): a public server must not drive a printer.
+- **Flatpak --device=all**: Flatpak has no narrower permission for serial ports.
+- **FCW_FAKE_PRINTER=only for tests**: real ports are hidden and refused, because opening the port can
+  reset a printer in the middle of a print.
+
 ## 2026-12-19 — measuring pictures
 
 - **Pictures are rendered, not photographed**: `make guides` builds the real test models, renders them in

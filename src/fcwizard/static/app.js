@@ -5,6 +5,8 @@ const main = document.getElementById("main");
 const crumbs = document.getElementById("crumbs");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
+let USBINFO = {enabled: false};
+
 async function api(path, opts = {}) {
   const r = await fetch("/api" + path, {headers: {"Content-Type": "application/json"}, ...opts});
   if (!r.ok) {
@@ -140,13 +142,17 @@ async function stepPage(pid, sid) {
         <div><label>&nbsp;</label><button id="genbtn">Generate</button></div></form>
       <p id="pvstate" class="muted">The 3D model these settings make:</p><div id="preview" class="viewer"></div>
       <div id="job"></div></div>` : ""}
+    ${sid === "esteps" ? usbHelper(pid, sid, p, rec) : ""}
     <div class="card"><h2>${st.kind === "print" ? "2. What you see" : "Your measurements"}</h2>
       ${pictures ? `<div class="pictures">${pictures}</div>` : ""}
       <form id="res" class="grid">${st.results.map((f) => field(f, results[f.name], levels)).join("")}
         <div><label>&nbsp;</label><button>Save</button></div></form>
       <div id="computed">${computedHtml(rec.computed)}</div></div>
+    ${sid !== "esteps" ? usbHelper(pid, sid, p, rec) : ""}
     <p class="row"><a class="button secondary" href="#/f/${esc(pid)}">All steps</a>
       ${next ? `<a class="button" href="#/f/${esc(pid)}/${next.id}">Next: ${esc(next.title)}</a>` : ""}</p>`;
+  CURRENT_PRINTER = p.printer;
+  wireUsbHelper(pid, sid);
   if (st.kind === "print") {
     const form = document.getElementById("gen");
     let timer = null, shown = "";
@@ -194,8 +200,172 @@ function computedHtml(c) {
   if (!c) return "";
   const s = Object.entries(c.settings || {});
   return `<p class="summary">${esc(c.summary || "")}</p>
-    ${c.commands ? `<p>Send to the printer (USB terminal): ${c.commands.map((x) => `<code>${esc(x)}</code>`).join(" ")}</p>` : ""}
+    ${c.commands ? `<p>Printer commands${USBINFO.enabled ? " (the USB buttons send them for you)" : ""}: ${c.commands.map((x) => `<code>${esc(x)}</code>`).join(" ")}</p>` : ""}
     ${s.length ? `<table>${s.map(([k, v]) => `<tr><td>${esc(k.replaceAll("_", " "))}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : ""}`;
+}
+
+// -- the printer on USB (desktop app) ----------------------------------------------------------
+const chip = document.getElementById("printer");
+let usbTimer = null;
+
+async function usbRefresh() {
+  try { USBINFO = await api("/usb"); } catch { USBINFO = {enabled: false}; }
+  if (!chip) return USBINFO;
+  if (!USBINFO.enabled) { chip.hidden = true; return USBINFO; }
+  chip.hidden = false;
+  const s = USBINFO.status || {}, t = s.temps || {};
+  const temp = (a, b) => (a == null ? "" : `${Math.round(a)}${b ? "/" + Math.round(b) : ""} °C`);
+  chip.innerHTML = s.connected
+    ? `<span class="dot on"></span> Printer ${s.job && !s.job.result ? `printing ${s.job.percent} %` : esc(s.state)}
+       · nozzle ${temp(t.nozzle, t.nozzle_target)} · bed ${temp(t.bed, t.bed_target)}`
+    : '<span class="dot"></span> Printer not connected';
+  document.dispatchEvent(new CustomEvent("usb", {detail: USBINFO}));
+  clearTimeout(usbTimer);
+  usbTimer = setTimeout(usbRefresh, s.connected ? 2000 : 6000);
+  return USBINFO;
+}
+if (chip) chip.onclick = () => printerDialog();
+
+async function usbPost(path, body) {
+  const r = await api("/usb/" + path, {method: "POST", body: JSON.stringify(body || {})});
+  usbRefresh();
+  return r;
+}
+
+async function printerDialog() {
+  const info = await usbRefresh();
+  const s = info.status || {};
+  const d = document.createElement("dialog");
+  d.className = "ask printer";
+  const ports = info.ports || [];
+  d.innerHTML = `<form method="dialog"><h2>Printer on USB</h2>
+    ${s.connected ? `<p>Connected: <b>${esc(s.name)}</b><br><small class="muted">${esc(s.firmware)}</small></p>
+        <p class="row"><button type="button" data-a="home" class="secondary">Home</button>
+          <button type="button" data-a="cooldown" class="secondary">Cool down</button>
+          <button type="button" data-a="motors_off" class="secondary">Motors off</button>
+          <button type="button" id="disc" class="danger">Disconnect</button></p>
+        <details><summary>Printer messages</summary><pre>${esc((s.log || []).join("\n"))}</pre></details>`
+      : ports.length ? `<p class="bad">Connecting can restart the printer. Do not connect while it prints from the SD card.</p>
+        <label>Port</label><select id="port">${ports.map((p) => `<option value="${esc(p.device)}">${esc(p.device)} ${esc(p.description)}</option>`).join("")}</select>
+        <p class="row"><button type="button" id="conn">Connect</button></p>`
+      : `<p>No printer found. Plug in the printer's USB cable${navigator.userAgent.includes("Linux") ? ". On Qubes, attach the USB device to this qube" : ""}.
+         Your user needs access to serial ports (group <code>dialout</code>).</p>`}
+    <p id="perr" class="bad"></p>
+    <div class="row end"><button value="close" class="secondary">Close</button></div></form>`;
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  const err = (e) => { d.querySelector("#perr").textContent = e.message; };
+  d.querySelector("#conn")?.addEventListener("click", async () => {
+    try { await usbPost("connect", {device: d.querySelector("#port").value, printer: CURRENT_PRINTER}); d.close(); } catch (e) { err(e); }
+  });
+  d.querySelector("#disc")?.addEventListener("click", async () => { try { await usbPost("disconnect"); d.close(); } catch (e) { err(e); } });
+  d.querySelectorAll("[data-a]").forEach((b) => b.addEventListener("click", async () => {
+    try { await usbPost("action", {name: b.dataset.a}); } catch (e) { err(e); }
+  }));
+  d.showModal();
+}
+let CURRENT_PRINTER = "anycubic-vyper";
+
+function printIt(jid, j) {
+  const box = document.getElementById("printit");
+  if (!box) return;
+  const gname = j.files.gcode;
+  const sd = `<ol class="how"><li><a href="/api/jobs/${jid}/files/${encodeURIComponent(gname)}">Download the G-code</a> (${esc(gname)}).</li>
+      <li>Copy it to the <b>top level</b> of the SD card (the printer does not look into folders).</li>
+      <li>Put the card in the printer, choose the file on its screen and start.</li>
+      <li>When it is done, continue with <b>2. What you see</b> below.</li></ol>`;
+  box.innerHTML = `<h2>Print it</h2>
+    <div class="tabs"><button type="button" data-t="sd" class="tab on">SD card</button>
+      ${USBINFO.enabled ? '<button type="button" data-t="usb" class="tab">USB</button>' : ""}</div>
+    <div data-p="sd">${sd}</div><div data-p="usb" hidden></div>`;
+  box.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+    box.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+    box.querySelectorAll("[data-p]").forEach((p) => p.hidden = p.dataset.p !== t.dataset.t);
+  });
+  const usbBox = box.querySelector('[data-p="usb"]');
+  const draw = (info) => {
+    if (!usbBox.isConnected) return document.removeEventListener("usb", onUsb);
+    const s = info.status || {};
+    const mine = s.job && s.job.file === gname;
+    if (!s.connected) {
+      usbBox.innerHTML = '<p>Connect the printer first: <button type="button" class="secondary" id="pc">Printer…</button></p>';
+      usbBox.querySelector("#pc").onclick = () => printerDialog();
+    } else if (mine && !s.job.result) {
+      const jb = s.job;
+      usbBox.innerHTML = `<div class="progress"><div style="width:${jb.percent}%"></div></div>
+        <p>${jb.percent} % · ${Math.floor(jb.elapsed_s / 60)} min · height ${jb.z ?? "–"} mm ${jb.now ? "· now: <b>" + esc(jb.now) + "</b>" : ""}</p>
+        <p class="row">${s.state === "paused" ? '<button type="button" data-c="resume">Resume</button>' : '<button type="button" data-c="pause" class="secondary">Pause</button>'}
+          <button type="button" data-c="stop" class="danger">Stop</button></p>
+        <p class="muted">Keep this app open while it prints: it sends the print line by line.</p>`;
+    } else {
+      usbBox.innerHTML = `${mine ? `<p class="${s.job.result === "done" ? "ok" : "bad"}">Last print: ${esc(s.job.result)}.
+          ${s.job.result === "done" ? "Continue with <b>2. What you see</b> below." : ""}</p>` : ""}
+        <p>The printer heats up, homes and prints the test. This app must stay open until it is done.</p>
+        <p class="row"><button type="button" id="go" ${s.state !== "idle" ? "disabled" : ""}>Print now over USB</button></p>`;
+      usbBox.querySelector("#go")?.addEventListener("click", async () => {
+        if (!(await ask("Start the print? Make sure the bed is empty and clean.", {ok: "Print"}))) return;
+        try { await usbPost("print", {job: jid}); } catch (e) { await ask(e.message, {cancel: null}); }
+      });
+    }
+    usbBox.querySelectorAll("[data-c]").forEach((b) => b.onclick = async () => {
+      if (b.dataset.c === "stop" && !(await ask("Stop the print? The printer cools down and lifts the nozzle.", {ok: "Stop", danger: true}))) return;
+      try { await usbPost(b.dataset.c); } catch (e) { await ask(e.message, {cancel: null}); }
+    });
+  };
+  const onUsb = (ev) => { if (!usbBox.hidden || ev.detail.status?.job?.file === gname) draw(ev.detail); };
+  document.addEventListener("usb", onUsb);
+  draw(USBINFO);
+  if ((USBINFO.status?.job || {}).file === gname && !USBINFO.status.job.result) box.querySelector('[data-t="usb"]')?.click();
+}
+
+function usbHelper(pid, sid, p, rec) {
+  if (!USBINFO.enabled || !["esteps", "linear_advance"].includes(sid)) return "";
+  if (sid === "esteps") {
+    const temp = p.settings.nozzle_temperature || 200;
+    return `<div class="card"><h2>With the printer on USB</h2>
+      <ol class="how"><li><button type="button" class="secondary" data-u="read">Read the current E-steps</button></li>
+        <li>Mark the filament 120 mm above the extruder entry (A).</li>
+        <li><button type="button" class="secondary" data-u="extrude" data-temp="${temp}">Heat to ${temp} °C and push 100 mm</button> (slowly, about a minute)</li>
+        <li>Measure B, enter it below and save.</li>
+        <li><button type="button" data-u="send">Send the new E-steps to the printer and save them</button></li></ol>
+      <p id="uerr"></p></div>`;
+  }
+  return p.printer_profile.linear_advance === false ? "" : `<div class="card"><h2>With the printer on USB</h2>
+      <p><button type="button" data-u="la">Send the chosen K to the printer and save it</button></p><p id="uerr"></p></div>`;
+}
+
+function wireUsbHelper(pid, sid) {
+  const msg = (t, ok) => { const e = document.getElementById("uerr"); if (e) { e.className = ok ? "ok" : "bad"; e.textContent = t; } };
+  const need = () => { if (!USBINFO.status?.connected) { printerDialog(); throw new Error("Connect the printer first."); } };
+  document.querySelectorAll("[data-u]").forEach((b) => b.onclick = async () => {
+    try {
+      need();
+      const rec = (await api(`/projects/${pid}/steps/${sid}`)).record || {};
+      const settings = (rec.computed || {}).settings || {};
+      if (b.dataset.u === "read") {
+        const r = await usbPost("action", {name: "read_settings"});
+        const inp = document.querySelector('[name="current_esteps"]');
+        if (inp && r.esteps) inp.value = r.esteps;
+        msg(`The printer has ${r.esteps} E-steps per mm.`, true);
+      } else if (b.dataset.u === "extrude") {
+        if (!(await ask("Heat the nozzle and push 100 mm of filament? Mark the filament first.", {ok: "Start"}))) return;
+        b.disabled = true; msg("Heating and pushing… this takes a few minutes.", true);
+        await usbPost("action", {name: "extrude", args: {mm: 100, temp: +b.dataset.temp}});
+        b.disabled = false; msg("Done: now measure B.", true);
+      } else if (b.dataset.u === "send") {
+        if (!settings.e_steps) throw new Error("Enter your measurements and save first.");
+        if (!(await ask(`Set the E-steps to ${settings.e_steps} and save them in the printer (M92 E${settings.e_steps}, M500)?`, {ok: "Send and save"}))) return;
+        const r = await usbPost("action", {name: "set_esteps", args: {value: settings.e_steps, save: true}});
+        msg(`Saved: the printer now has ${r.esteps} E-steps per mm.`, true);
+      } else if (b.dataset.u === "la") {
+        const k = settings.linear_advance_k;
+        if (k == null) throw new Error("Pick K and save first.");
+        if (!(await ask(`Set Linear Advance K to ${k} and save it in the printer?`, {ok: "Send and save"}))) return;
+        const r = await usbPost("action", {name: "set_linear_advance", args: {value: k, save: true}});
+        msg(`Saved: K = ${r.linear_advance_k}.`, true);
+      }
+    } catch (e) { b.disabled = false; msg(e.message); }
+  });
 }
 
 async function watchJob(jid, done) {
@@ -218,9 +388,10 @@ async function watchJob(jid, done) {
       ${audit}
       <p class="row">${files.gcode ? `<a class="button" href="/api/jobs/${jid}/files/${encodeURIComponent(files.gcode)}">Download G-code</a>` : ""}
         ${files.stl ? `<a class="button secondary" href="/api/jobs/${jid}/files/${encodeURIComponent(files.stl)}">Download STL</a>` : ""}</p>
-      ${files.gcode ? `<p class="muted">${esc(files.gcode)}: copy it to the printer's SD card and print it.</p>` : ""}
       ${j.levels ? `<p class="muted">Levels from the bottom: ${j.levels.map(esc).join(", ")}</p>` : ""}
+      ${files.gcode ? '<div id="printit" class="printit"></div>' : ""}
 `;
+    if (files.gcode) printIt(jid, j);
     if (done) done();
     return;
   }
@@ -295,4 +466,4 @@ async function route() {
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
-route();
+usbRefresh().finally(route);

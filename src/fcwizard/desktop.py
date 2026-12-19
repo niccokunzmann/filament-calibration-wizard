@@ -33,6 +33,8 @@ def data_dir() -> Path:
 def start_server(port: int) -> None:
     import uvicorn
 
+    os.environ.setdefault("FCW_USB", "1")  # the desktop app may talk to a printer on USB
+
     from .app import app
 
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
