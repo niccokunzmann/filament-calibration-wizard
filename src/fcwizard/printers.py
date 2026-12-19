@@ -35,6 +35,10 @@ class Printer:
     linear_advance: bool | str = "unknown"  # True, False or "unknown"
     firmware_retraction: bool = False  # G10/G11 + M207; False: the wizard rewrites them into G1 E moves
     max_retraction_mm: float = 10.0
+    tested: bool = False  # test prints printed and checked on this printer
+    firmware: str = "Marlin"
+    max_speed: float = 200.0  # mm/s, for the safety check
+    max_volumetric: float = 15.0  # mm³/s, for the safety check
     suggest: dict = field(default_factory=dict)
     notes: str = ""
     start_gcode: str = ""
@@ -75,6 +79,8 @@ class Printer:
                 "extruder",
                 "linear_advance",
                 "max_retraction_mm",
+                "tested",
+                "firmware",
                 "suggest",
                 "notes",
             )
@@ -134,7 +140,28 @@ def register(printer: Printer) -> None:
         _presets.KNOWN_PRINTERS = tuple(_presets.KNOWN_PRINTERS) + (printer.fc_name,)
         gl.KNOWN_PRINTERS = _presets.KNOWN_PRINTERS
     _patch_pressure_advance()
+    _register_audit(printer)
     _registered.add(printer.fc_name)
+
+
+def _register_audit(printer: Printer) -> None:
+    """The safety check (gcode-audit) needs the printer's build volume and limits, from this profile."""
+    from gcode_audit import lint
+
+    lint.PRINTERS.setdefault(
+        printer.audit_printer,
+        dict(
+            name=printer.name,
+            x=float(printer.bed_x),
+            y=float(printer.bed_y),
+            z=float(printer.max_z),
+            nozzle=float(printer.nozzle),
+            nozzle_max=float(printer.max_nozzle_temp),
+            bed_max=float(printer.max_bed_temp),
+            max_speed=float(printer.max_speed),
+            max_volumetric=float(printer.max_volumetric),
+        ),
+    )
 
 
 _MARLIN = set()

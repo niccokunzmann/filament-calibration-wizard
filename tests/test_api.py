@@ -75,3 +75,17 @@ def test_usb_api(tmp_path, monkeypatch):
     assert c.post("/api/usb/action", json={"name": "rm -rf"}).status_code == 400
     assert c.post("/api/usb/print", json={"job": "nojob"}).status_code == 404
     assert c.post("/api/usb/disconnect").json()["connected"] is False
+
+
+def test_settings_cancel_ui(tmp_path):
+    c = client(tmp_path)
+    assert c.get("/api/settings").json()["agents"] is False
+    assert c.put("/api/settings", json={"agents": True}).json()["agents"] is True
+    # an agent cannot change the settings
+    assert c.put("/api/settings", json={"agents": False}, headers={"x-fcw-agent": "1"}).status_code == 403
+    assert c.post("/api/jobs/%s/cancel" % ("0" * 32)).status_code == 404
+    assert c.post("/api/ui/open", json={"route": "#/f/x"}).status_code == 409  # no window here
+    assert c.post("/api/ui/open", json={"route": "javascript:alert(1)"}).status_code == 400
+    assert c.get("/static/licenses.json").json()["packages"]
+    names = [p["id"] for p in c.get("/api/printers").json()]
+    assert names[0] == "anycubic-vyper" and len(names) > 5  # tested first

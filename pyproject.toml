@@ -45,6 +45,7 @@ gcode-audit = { path = "../gcode-audit" }   # until gcode-audit is on PyPI
 [project.scripts]
 fc-wizard = "fcwizard.app:main"
 filament-calibration-wizard = "fcwizard.desktop:main"
+fcw-mcp = "fcwizard.mcp_server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fcwizard"]

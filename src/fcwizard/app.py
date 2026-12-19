@@ -10,10 +10,11 @@ import argparse
 import datetime
 import json
 import os
+import re
 from pathlib import Path
 
 import yaml
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -101,7 +102,8 @@ def info():
 
 @app.get("/api/printers")
 def list_printers():
-    return [p.public() for p in PRINTERS.values()]
+    # tested printers first, then by name
+    return [p.public() for p in sorted(PRINTERS.values(), key=lambda p: (not p.tested, p.name.lower()))]
 
 
 @app.get("/api/projects")
@@ -213,6 +215,61 @@ def job(jid: str):
         raise HTTPException(404, "no such job") from None
 
 
+@app.post("/api/jobs/{jid}/cancel")
+def cancel_job(jid: str):
+    """Stop a test print that is still being made (sliced and checked)."""
+    try:
+        return runner.cancel(jid)
+    except KeyError:
+        raise HTTPException(404, "no such job") from None
+
+
+# --- settings of this installation (the desktop app): may AI agents use it (MCP)?
+def _settings_file():
+    return store.data_dir() / "settings.json"
+
+
+def app_settings() -> dict:
+    try:
+        return json.loads(_settings_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+@app.get("/api/settings")
+def get_settings():
+    s = app_settings()
+    return {"agents": bool(s.get("agents")), "desktop": bool(os.environ.get("FCW_USB"))}
+
+
+@app.put("/api/settings")
+def put_settings(request: Request, body: dict = Body(...)):
+    if request.headers.get("x-fcw-agent"):
+        raise HTTPException(403, "only the person using the app can change its settings")
+    s = app_settings()
+    if "agents" in body:
+        s["agents"] = bool(body["agents"])
+    _settings_file().parent.mkdir(parents=True, exist_ok=True)
+    _settings_file().write_text(json.dumps(s))
+    return get_settings()
+
+
+# --- the window of the desktop app: agents may show a page in it
+UI_OPEN = None  # set by desktop.py: a function that shows a route (#/...) in the window
+_ROUTE = re.compile(r"^#/[A-Za-z0-9_/-]{0,200}$")
+
+
+@app.post("/api/ui/open")
+def ui_open(body: dict = Body(...)):
+    route = str(body.get("route") or "#/")
+    if not _ROUTE.match(route):
+        raise HTTPException(400, "not a page of this app")
+    if UI_OPEN is None:
+        raise HTTPException(409, "the app window is not open")
+    UI_OPEN(route)
+    return {"ok": True, "route": route}
+
+
 @app.get("/api/jobs/{jid}/files/{name}")
 def job_file(jid: str, name: str):
     j = job(jid)
@@ -320,8 +377,15 @@ def usb_connect(body: dict = Body(...)):
             from .fake_marlin import FakeMarlin
 
             return USB.connect(dev, pr, transport=FakeMarlin())
-        if _fake_only() or dev not in {p["device"] for p in usb.ports()}:
+        found = {p["device"]: p for p in usb.ports()}
+        if _fake_only() or dev not in found:
             raise HTTPException(400, "no such port")
+        if not found[dev].get("access", True):
+            raise HTTPException(
+                400,
+                "No permission for %s: add your user to the group %s, then log out and in again."
+                % (dev, found[dev].get("group", "dialout")),
+            )
         return USB.connect(dev, pr)
     except (usb.UsbError, OSError) as e:
         raise HTTPException(400, str(e)) from None

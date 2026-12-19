@@ -39,6 +39,7 @@ def start_server(port: int) -> None:
 
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
+    start_agent_socket(app)
     for _ in range(200):
         try:
             urllib.request.urlopen("http://127.0.0.1:%d/healthz" % port, timeout=1)
@@ -46,6 +47,24 @@ def start_server(port: int) -> None:
         except OSError:
             time.sleep(0.05)
     raise SystemExit("the server did not start")
+
+
+def start_agent_socket(app) -> None:
+    """The same API on a Unix socket in the app's runtime directory, for the MCP server (fcw-mcp), which
+    runs as another instance of this Flatpak. It only answers when the person switched agents on."""
+    import uvicorn
+
+    from .mcp_server import socket_path
+
+    path = socket_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            path.unlink()
+    except OSError:
+        return
+    server = uvicorn.Server(uvicorn.Config(app, uds=str(path), log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
 
 
 def downloads_dir() -> Path:
@@ -135,6 +154,12 @@ def run_window(url: str) -> int:
 
             view.connect("load-changed", finished)
             view.connect("load-failed", failed)
+        from . import app as webapp
+
+        def show(route):
+            GLib.idle_add(lambda: (view.load_uri(url.rstrip("/") + "/" + route), win.present(), False)[-1])
+
+        webapp.UI_OPEN = show  # agents (MCP) may show a page of this app in the window
         view.load_uri(url)
         win.present()
 

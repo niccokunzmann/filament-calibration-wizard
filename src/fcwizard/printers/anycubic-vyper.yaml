@@ -6,6 +6,8 @@ id: anycubic-vyper
 name: Anycubic Vyper
 fc_name: VYPER                 # name it gets in filament-calibrator / gcode-lib
 audit_printer: anycubic-vyper  # gcode-audit printer model; G-code files end with -<id>.gcode
+tested: true                   # test prints printed and checked on this printer
+firmware: Marlin (Anycubic stock)
 bed_x: 245
 bed_y: 245
 max_z: 260
@@ -17,6 +19,8 @@ gcode_flavor: marlin2
 linear_advance: false          # Marlin's Vyper example config has LIN_ADVANCE off: M900 does nothing
 firmware_retraction: false     # FWRETRACT off too: G10/G11/M207 are rewritten into G1 E moves
 max_retraction_mm: 10          # longer retraction is rejected by the safety check
+max_speed: 300                 # mm/s, for the safety check
+max_volumetric: 15             # mm³/s the stock hot end melts, about
 suggest:                       # starting points for the tests on this printer
   retraction_start: 2
   retraction_end: 8

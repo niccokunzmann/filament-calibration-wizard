@@ -2,5 +2,17 @@
 
 ## 0.1.0 (unreleased)
 
+- AI agents (MCP): switch it on under About → AI agents and add the app to Claude Code with one command.
+  Agents can read filaments and measurements, make and cancel test prints, show a page in the window and
+  watch, pause or safely stop a USB print. They cannot run commands, use files, send printer commands or
+  start a print.
+- Printers: Creality Ender-3, Ender-3 V2, Ender-3 S1, Ender-5, CR-10, Anycubic Kobra, i3 Mega, Artillery
+  Sidewinder X1, Genius and Elegoo Neptune 2 (Marlin, not tested yet). Tested: Anycubic Vyper.
+- Printer on USB from the desktop app: print a test, send the E-steps. On Linux the app explains how to get
+  permission for the serial port (group dialout), without touching the port.
+- Smaller test prints: all tests together take about 7.5 hours instead of 19.5.
+- Every step says what it finds, what you gain, and its estimated time and filament.
+- Step pages show the 3D model of the test print and pictures of how to measure.
+- About page with the licenses of the app and of everything it contains.
 - First version: the guide's steps for one filament, test prints via filament-calibrator for the
   Anycubic Vyper, safety check with gcode-audit, 3D preview, profile export (YAML, PrusaSlicer, Cura names).

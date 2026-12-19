@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+"""The MCP server: protocol, the fixed tools, agent switch, no paths, cancel."""
+
+import io
+import json
+import threading
+import time
+
+import pytest
+
+from fcwizard import mcp_server as M
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("FCW_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    monkeypatch.delenv("FLATPAK_ID", raising=False)
+    (tmp_path / "run").mkdir()
+    return M.connect()
+
+
+def rpc(server, *msgs, wait=5.0):
+    out = io.StringIO()
+    server.out = out
+    server.serve(io.StringIO("".join(json.dumps(m) + "\n" for m in msgs)))
+    want = {m["id"] for m in msgs if "id" in m and m.get("method") != "notifications/cancelled"}
+    end = time.time() + wait
+    while time.time() < end:
+        got = [json.loads(line) for line in out.getvalue().splitlines()]
+        if want <= {g.get("id") for g in got}:
+            return {g["id"]: g for g in got}
+        time.sleep(0.05)
+    return {g["id"]: g for g in (json.loads(line) for line in out.getvalue().splitlines())}
+
+
+def call(server, name, args=None, mid=1, wait=10.0):
+    r = rpc(
+        server,
+        {"jsonrpc": "2.0", "id": mid, "method": "tools/call", "params": {"name": name, "arguments": args or {}}},
+        wait=wait,
+    )
+    res = r[mid]["result"]
+    return res["isError"], res["content"][0]["text"]
+
+
+def test_protocol_and_tools(api):
+    s = M.Server(api)
+    r = rpc(
+        s,
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "shell/exec"},
+    )
+    assert r[1]["result"]["protocolVersion"] == "2025-06-18"
+    names = {t["name"] for t in r[2]["result"]["tools"]}
+    assert {"get_project", "make_test_print", "cancel_job", "printer_stop", "open_page"} <= names
+    # nothing that runs commands, takes paths, sends G-code, starts prints or deletes
+    for t in r[2]["result"]["tools"]:
+        assert not set(t["inputSchema"]["properties"]) & {"path", "file", "command", "gcode", "url"}
+    assert not any(n.startswith(("delete", "run", "exec", "send")) or n in ("printer_print", "set_esteps") for n in names)
+    assert r[3]["error"]["code"] == -32601
+
+
+def test_agents_switch_and_ids(api):
+    s = M.Server(api)
+    err, text = call(s, "list_projects")
+    assert err and "switched off" in text
+    # an agent cannot switch itself on
+    with pytest.raises(M.ToolError):
+        api.call("PUT", "/api/settings", {"agents": True})
+    M._UnixHTTP  # noqa: B018
+    c = M._UnixHTTP(api.path)
+    c.request("PUT", "/api/settings", body=json.dumps({"agents": True}), headers={"content-type": "application/json"})
+    assert c.getresponse().status == 200  # the person, in the app
+    err, text = call(s, "create_project", {"name": "Walnut", "type": "PLA", "printer": "anycubic-vyper"})
+    assert not err, text
+    pid = json.loads(text)["id"]
+    err, text = call(s, "get_step", {"project_id": pid, "step_id": "diameter"})
+    assert not err and "d1" in text
+    err, text = call(s, "get_project", {"project_id": "../../etc"})
+    assert err and "must be an id" in text
+    err, text = call(
+        s,
+        "save_measurements",
+        {
+            "project_id": pid,
+            "step_id": "diameter",
+            "results": {"d1": "1.74", "d2": "1.76", "d3": "1.75", "d4": "1.75", "d5": "1.75"},
+        },
+    )
+    assert not err and "filament_diameter" in text
+    err, text = call(s, "open_page", {"project_id": pid})
+    assert err and "app window" in text  # headless: no window, no printer
+    err, text = call(s, "printer_stop")
+    assert err
+
+
+JID = "0" * 32  # a job id
+
+
+def test_cancel_wait(api):
+    ev = threading.Event()
+    ev.set()
+    # wait_for_job returns at once when the request was cancelled
+    from fcwizard import runner
+
+    (runner.job_dir(JID)).mkdir(parents=True)
+    job = {"id": JID, "status": "running"}
+    runner._jobs[JID] = job
+    t0 = time.time()
+    out = M.t_wait(api, {"job_id": "%s" % JID, "timeout_s": 30}, cancelled=ev)
+    assert out["status"] == "running" and time.time() - t0 < 5
+    assert runner.cancel("%s" % JID)["status"] == "cancelled"
+    runner._update("%s" % JID, status="done")
+    assert runner.get_job("%s" % JID)["status"] == "cancelled"

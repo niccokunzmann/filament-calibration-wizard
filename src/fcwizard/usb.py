@@ -15,6 +15,7 @@ There is no free console: a typo cannot crash the head into the bed or overheat 
 from __future__ import annotations
 
 import collections
+import os
 import queue
 import re
 import threading
@@ -42,8 +43,28 @@ def ports() -> list[dict]:
     for p in list_ports.comports():
         if p.vid is None and not re.search(r"ttyUSB|ttyACM|usbserial|usbmodem|COM\d", p.device):
             continue
-        out.append({"device": p.device, "description": p.description or "", "vid": p.vid, "pid": p.pid})
+        out.append({"device": p.device, "description": p.description or "", "vid": p.vid, "pid": p.pid} | port_access(p.device))
     return out
+
+
+def port_access(device: str) -> dict:
+    """Whether this user may open the port, found without opening it (opening resets many printers).
+
+    On Linux serial ports belong to a group (dialout; uucp on Arch) that the user must be in."""
+    if os.name != "posix" or not os.path.exists(device):
+        return {"access": True}
+    ok = os.access(device, os.R_OK | os.W_OK)
+    if ok:
+        return {"access": True}
+    try:
+        import grp
+
+        group = grp.getgrgid(os.stat(device).st_gid).gr_name
+    except (KeyError, OSError, ImportError):
+        group = ""
+    if not group or group in ("nogroup", "nfsnobody", "overflow"):
+        group = "dialout"  # inside the Flatpak sandbox the name of the host group is not known
+    return {"access": False, "group": group}
 
 
 class SerialTransport:
@@ -54,7 +75,15 @@ class SerialTransport:
         s.port, s.baudrate, s.timeout, s.write_timeout = device, baud, 0.5, 5
         s.dtr = False  # as few resets as possible; Linux may still reset the board when opening
         s.rts = False
-        s.open()
+        try:
+            s.open()
+        except Exception as e:
+            if "Permission denied" in str(e) or getattr(e, "errno", None) == 13:
+                raise UsbError(
+                    "No permission for %s: add your user to the group %s, then log out and in again."
+                    % (device, port_access(device).get("group", "dialout"))
+                ) from None
+            raise
         self.s = s
 
     def write(self, data: bytes) -> None:

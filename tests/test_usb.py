@@ -80,3 +80,16 @@ def test_print_with_resend_and_stop(tmp_path):
     p.stop()
     assert wait_result(p)["result"] == "stopped" and fake.temps["T"][1] == 0
     assert p.state == "idle"
+
+
+def test_port_access(tmp_path):
+    """Without opening the port: a device the user may not open is reported with its group."""
+    import os
+
+    dev = tmp_path / "ttyUSB9"
+    dev.write_text("")
+    assert usb.port_access(str(dev))["access"] is True
+    os.chmod(dev, 0)
+    if os.getuid() != 0:
+        a = usb.port_access(str(dev))
+        assert a["access"] is False and a["group"]

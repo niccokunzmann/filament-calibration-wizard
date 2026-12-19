@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+# Supported, not tested yet: the stock values of this printer (Marlin). Tested it? Tell us in an issue.
+id: creality-cr-10
+name: Creality CR-10
+fc_name: CREALITY_CR_10
+audit_printer: creality-cr-10
+tested: false
+firmware: Marlin
+bed_x: 300
+bed_y: 300
+max_z: 400
+max_nozzle_temp: 250
+max_bed_temp: 100
+nozzle: 0.4
+extruder: bowden
+gcode_flavor: marlin2
+linear_advance: unknown        # stock Marlin builds often have it off: M900 then does nothing
+firmware_retraction: false     # G10/G11/M207 are rewritten into G1 E moves
+max_retraction_mm: 10
+max_speed: 200                 # mm/s, for the safety check
+max_volumetric: 15             # mm³/s the stock hot end melts, about
+suggest:
+  retraction_start: 2
+  retraction_end: 7
+  retraction_step: 1
+  retraction_speed: 40
+  retraction_length: 5
+notes: >
+  Stock Marlin firmware.
+start_gcode: |
+  ; Creality CR-10 start (filament-calibration-wizard)
+  G21 ; millimetres
+  G90 ; absolute XYZ
+  M83 ; relative E for the purge line
+  M107 ; fan off
+  M140 S{bed_temp} ; heat the bed
+  M104 S{hotend_temp} ; heat the nozzle
+  M190 S{bed_temp} ; wait for the bed
+  M109 S{hotend_temp} ; wait for the nozzle
+  G28 ; home all axes
+  G1 Z2 F600
+  G1 X5 Y20 F4000 ; purge line at the left edge
+  G1 Z0.3 F600
+  G1 Y120 E6 F1200
+  G1 X5.6 F1200
+  G1 Y20 E6 F1200
+  G1 E-0.8 F2400 ; small retraction
+  G1 Z2 F600
+  G92 E0
+end_gcode: |
+  ; Creality CR-10 end (filament-calibration-wizard)
+  M104 S0 ; nozzle off
+  M140 S0 ; bed off
+  M107 ; fan off
+  G91 ; relative
+  G1 E-2 F2400 ; relieve the pressure
+  G1 Z10 F600 ; lift
+  G90 ; absolute again
+  G1 X5 Y275 F3000 ; present the print
+  M84 ; motors off

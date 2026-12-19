@@ -71,3 +71,13 @@ dialog.printer { max-width: 34rem; }
 dialog.printer pre { max-height: 14rem; overflow: auto; font-size: .75rem; }
 .row.end { justify-content: flex-end; }
 .est { font-size: .78rem; color: var(--muted); white-space: nowrap; margin-left: .3rem; }
+
+.perm { background: #fbf3e4; border: 1px solid #e3c99a; border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0.6rem 0; }
+pre.cmd { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; white-space: pre-wrap; }
+button.small { padding: 0.15rem 0.6rem; font-size: 0.85rem; }
+
+a.tab { display: inline-block; text-decoration: none; color: inherit; }
+table.lic { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.lic th, table.lic td { text-align: left; padding: 0.25rem 0.4rem; border-bottom: 1px solid #eadfcd; vertical-align: top; }
+label.switch { display: inline-flex; gap: 0.5rem; align-items: center; font-weight: 600; }
+label.switch input { width: 1.2rem; height: 1.2rem; }

@@ -39,7 +39,8 @@ async function home() {
         <div><label>Brand</label><input name="brand"></div>
         <div><label>Type</label><select name="type">${info.filament_types.map((t) => `<option>${esc(t)}</option>`).join("")}</select></div>
         <div><label>Colour</label><input name="color"></div>
-        <div><label>Printer</label><select name="printer">${printers.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>
+        <div><label>Printer</label><select name="printer">${printers.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.tested ? "" : " (not tested yet)"}</option>`).join("")}</select>
+          <small class="muted">Printer missing? <a href="https://github.com/niccokunzmann/filament-calibration-wizard/issues/new?title=Please+add+my+printer%3A+">Ask for it</a></small></div>
         <div><label>Link (shop, data sheet)</label><input name="link" type="url"></div>
         <div><label>&nbsp;</label><button>Start</button></div>
       </form></div>
@@ -261,15 +262,28 @@ async function printerDialog() {
           <button type="button" id="disc" class="danger">Disconnect</button></p>
         <details><summary>Printer messages</summary><pre>${esc((s.log || []).join("\n"))}</pre></details>`
       : ports.length ? `<p class="bad">Connecting can restart the printer. Do not connect while it prints from the SD card.</p>
-        <label>Port</label><select id="port">${ports.map((p) => `<option value="${esc(p.device)}">${esc(p.device)} ${esc(p.description)}</option>`).join("")}</select>
+        <label>Port</label><select id="port">${ports.map((p) => `<option value="${esc(p.device)}">${esc(p.device)} ${esc(p.description)}${p.access === false ? " (no permission)" : ""}</option>`).join("")}</select>
+        <div id="perm"></div>
         <p class="row"><button type="button" id="conn">Connect</button></p>`
       : `<p>No printer found. Plug in the printer's USB cable${navigator.userAgent.includes("Linux") ? ". On Qubes, attach the USB device to this qube" : ""}.
-         Your user needs access to serial ports (group <code>dialout</code>).</p>`}
+         On Linux your user also needs access to serial ports (group <code>dialout</code>); the app shows how when it finds the printer.</p>`}
     <p id="perr" class="bad"></p>
     <div class="row end"><button value="close" class="secondary">Close</button></div></form>`;
   document.body.append(d);
   d.addEventListener("close", () => d.remove());
   const err = (e) => { d.querySelector("#perr").textContent = e.message; };
+  const portSel = d.querySelector("#port");
+  const showPerm = () => {
+    const p = ports.find((x) => x.device === portSel.value) || {};
+    const box = d.querySelector("#perm");
+    box.innerHTML = p.access === false ? permissionHelp(p) : "";
+    d.querySelector("#conn").disabled = p.access === false;
+    box.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; } catch (e) { b.textContent = "Select and copy it"; }
+    });
+    box.querySelector("#recheck")?.addEventListener("click", () => { d.close(); printerDialog(); });
+  };
+  if (portSel) { portSel.onchange = showPerm; showPerm(); }
   d.querySelector("#conn")?.addEventListener("click", async () => {
     try { await usbPost("connect", {device: d.querySelector("#port").value, printer: CURRENT_PRINTER}); d.close(); } catch (e) { err(e); }
   });
@@ -280,6 +294,26 @@ async function printerDialog() {
   d.showModal();
 }
 let CURRENT_PRINTER = "anycubic-vyper";
+
+// Linux: serial ports belong to a group (dialout; uucp on Arch) the user must be in. The app runs in a
+// sandbox and cannot change groups itself (that needs the administrator password): it shows how.
+function permissionHelp(p) {
+  const g = p.group || "dialout";
+  const cmd = `sudo usermod -aG ${g} $USER`;
+  const qubes = "echo 'usermod -aG dialout user' | sudo tee -a /rw/config/rc.local";
+  const copy = (c) => `<pre class="cmd"><code>${esc(c)}</code><button type="button" class="secondary small" data-copy="${esc(c)}">Copy</button></pre>`;
+  return `<div class="perm"><p><b>This app may not use ${esc(p.device)} yet.</b> Linux lets only members of the group
+      <code>${esc(g)}</code> use serial ports, and your user is not in it. The app cannot change that itself: it needs
+      your administrator password. It takes one command:</p>
+    <ol class="how"><li>Open a terminal and run:${copy(cmd)}
+        <small class="muted">Arch Linux, Manjaro, EndeavourOS: the group is called <code>uucp</code>: <code>sudo usermod -aG uucp $USER</code></small></li>
+      <li><b>Log out and log in again</b> (or restart the computer): only then the new group counts.</li>
+      <li>Open this app again and press <button type="button" class="secondary small" id="recheck">Check again</button></li></ol>
+    <details><summary>Qubes OS</summary><p>In an app qube, changes to the system are lost when the qube restarts. Run this
+      once in the qube that has the printer attached, then restart the qube:</p>${copy(qubes)}</details>
+    <details><summary>Do I need this?</summary><p>Printing from the SD card needs none of this.
+      USB is only for printing directly from this app and for sending the E-steps.</p></details></div>`;
+}
 
 function printIt(jid, j) {
   const box = document.getElementById("printit");
@@ -470,6 +504,67 @@ window.fcwNotice = (text) => {
   setTimeout(() => el.remove(), 6000);
 };
 
+// ------------------------------------------------------------------ about
+const REPO = "https://github.com/niccokunzmann/filament-calibration-wizard";
+const MCP_CMD = "claude mcp add filament-calibration -- flatpak run --command=fcw-mcp io.github.niccokunzmann.FilamentCalibrationWizard";
+
+async function about(tab) {
+  tab = tab || "about";
+  setCrumbs([["About", null]]);
+  const tabs = [["about", "About"], ["agents", "AI agents"], ["licenses", "Licenses"]];
+  const head = `<h1>About</h1><div class="tabs">${tabs.map(([id, t]) => `<a class="tab ${id === tab ? "on" : ""}" href="#/about${id === "about" ? "" : "/" + id}">${t}</a>`).join("")}</div>`;
+  let body = "";
+  if (tab === "about") {
+    const info = await api("/info");
+    body = `<div class="card"><p><b>Filament calibration</b> ${esc(info.version)}: calibrate a new 3D printer filament step by step.
+        Measure, print small tests, enter what you see, and get the slicer settings.</p>
+      <ul>
+        <li>Steps follow the guide <a href="https://www.instructables.com/Perfect-Prints-the-Ultimate-Guide-to-Filament-Cali/">Perfect Prints: the Ultimate Guide to Filament Calibration</a>.</li>
+        <li>Test prints: <a href="https://pypi.org/project/filament-calibrator/">filament-calibrator</a> ${esc(info.filament_calibrator)} (GPL-3.0) and PrusaSlicer.</li>
+        <li>Every G-code passes the safety check <a href="https://github.com/niccokunzmann/gcode-audit">gcode-audit</a> ${esc(info.gcode_audit)} before it can be saved or printed.</li>
+      </ul>
+      <p class="row"><a class="button secondary" href="https://filament-calibration-wizard.quelltext.eu/">Website</a>
+        <a class="button secondary" href="${REPO}">Source code</a>
+        <a class="button secondary" href="${REPO}/issues">Report a problem or ask for a printer</a>
+        <a class="button secondary" href="https://filament-calibration-wizard.quelltext.eu/changelog/">What's new</a></p>
+      <p class="muted">Free software: GPL-3.0-or-later. No warranty: watch your printer.</p></div>`;
+  } else if (tab === "agents") {
+    const s = await api("/settings");
+    body = s.desktop ? `<div class="card"><h2>Let AI agents use this app</h2>
+      <p>An AI agent (for example Claude Code) can help you through the steps: read your filaments and measurements,
+        make test prints, show a step in this window, and watch, pause or stop a print on USB. It talks to this app
+        over MCP (Model Context Protocol), only on this computer.</p>
+      <p><label class="switch"><input type="checkbox" id="agents" ${s.agents ? "checked" : ""}> Allow AI agents</label></p>
+      <p>Add the app to the agent once:</p>
+      <pre class="cmd"><code>${esc(MCP_CMD)}</code><button type="button" class="secondary small" data-copy="${esc(MCP_CMD)}">Copy</button></pre>
+      <h3>An agent can</h3><ul><li>read filaments, steps, measurements and results, export the profile</li>
+        <li>make test prints (3D model, slicing, safety check), wait for them and cancel them</li>
+        <li>save measurements you tell it</li><li>show a page in this window</li>
+        <li>watch a USB print and pause, resume or stop it (stopping cools down and lifts the nozzle)</li></ul>
+      <h3>An agent cannot</h3><ul><li>run programs or commands, or read and write files on your computer</li>
+        <li>send G-code or other commands to the printer, start a print, or change the printer's settings (E-steps)</li>
+        <li>delete anything, or change this switch</li></ul>
+      <p class="muted">The agent's helper runs inside the same Flatpak sandbox as this app.</p></div>`
+      : `<div class="card"><p>AI agents (MCP) can use the desktop app (Flatpak), not this web version.</p></div>`;
+  } else {
+    const L = await (await fetch("/static/licenses.json")).json();
+    body = `<div class="card"><h2>This app</h2><table class="lic"><tr><th>License</th><th>Copyright</th><th>Files</th></tr>
+        ${L.app.map((g) => `<tr><td><a href="https://spdx.org/licenses/${esc(g.license.split(" ")[0])}.html">${esc(g.license)}</a></td><td>${esc(g.copyright)}</td><td>${g.files}: ${esc(g.where.join(", "))}</td></tr>`).join("")}</table>
+      <p class="muted">From the <a href="https://reuse.software/">REUSE</a> information of the <a href="${REPO}">source code</a>; the license texts are in its LICENSES folder.</p></div>
+      <div class="card"><h2>Python packages</h2><table class="lic"><tr><th>Package</th><th>Version</th><th>License</th></tr>
+        ${L.packages.map((p) => `<tr><td><a href="${esc(p.url)}">${esc(p.name)}</a></td><td>${esc(p.version)}</td><td>${esc(p.license)}</td></tr>`).join("")}</table></div>
+      <div class="card"><h2>Also in the desktop app</h2><ul>${L.bundled.map((b) => `<li><a href="${esc(b.url)}">${esc(b.name)}</a> (${esc(b.license)}): ${esc(b.note)}</li>`).join("")}</ul></div>`;
+  }
+  document.getElementById("main").innerHTML = head + body;
+  document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; } catch (e) { b.textContent = "Select and copy it"; }
+  });
+  const sw = document.getElementById("agents");
+  if (sw) sw.onchange = async () => {
+    await api("/settings", {method: "PUT", body: JSON.stringify({agents: sw.checked})});
+  };
+}
+
 // ------------------------------------------------------------------ router
 async function route() {
   document.querySelectorAll(".viewer").forEach((e) => e._cleanup && e._cleanup());
@@ -477,9 +572,11 @@ async function route() {
   try {
     if (parts[0] === "f" && parts.length === 2) await project(parts[1]);
     else if (parts[0] === "f" && parts.length === 3) await stepPage(parts[1], parts[2]);
+    else if (parts[0] === "about") await about(parts[1]);
     else await home();
   } catch (e) { fail(e); }
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
 usbRefresh().finally(route);
+api("/info").then((i) => { document.getElementById("version").textContent = "Version " + i.version; }).catch(() => {});

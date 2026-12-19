@@ -9,7 +9,7 @@ MANIFEST := packaging/flatpak/$(APP_ID).yml
 BUILDER  ?= flatpak run --user org.flatpak.Builder
 
 .PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site
-.PHONY: guides estimates
+.PHONY: guides licenses estimates
 .PHONY: help setup run test test-print docker docker-test up down logs format lint reuse check build clean
 help:
 	@echo "make setup        venv (filament-calibrator, gcode-audit from $(AUDIT), FastAPI) + git hooks"
@@ -25,6 +25,7 @@ help:
 	@echo "make guides       the measuring pictures (static/guides/*.jpg): models, Blender render, numbers (BLENDER=...)"
 	@echo "make estimates    print time and filament of every test at the suggested settings (in the test image)"
 	@echo "make check        format check, lint, REUSE, secrets, tests (run before every commit)"
+	@echo "make licenses     the Licenses tab (REUSE + pip-licenses)"
 	@echo "make build        wheel + sdist in dist/"
 setup:
 	uv venv -q --allow-existing --python 3.12 .venv
@@ -96,3 +97,7 @@ flatpak-sign:
 
 site:
 	python3 packaging/pages/build_site.py --repo repo --out site --gpg-public-key packaging/flatpak/flatpak-repo.gpg
+
+# The Licenses tab of the About page: REUSE + pip-licenses (runtime packages of uv.lock)
+licenses:
+	uv run --no-project --with pip-licenses==6.0.2 --python .venv/bin/python python -I tools/licenses.py

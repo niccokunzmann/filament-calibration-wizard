@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -29,6 +30,7 @@ TIMEOUT = int(os.environ.get("FCW_TIMEOUT", "900"))
 
 _pool = ThreadPoolExecutor(max_workers=int(os.environ.get("FCW_WORKERS", "1")))
 _jobs: dict[str, dict] = {}
+_procs: dict[str, subprocess.Popen] = {}  # running test-print tools, so a job can be cancelled
 _lock = threading.Lock()
 
 
@@ -272,8 +274,38 @@ def start(project: dict, printer, step: S.Step, raw_params: dict) -> dict:
     return dict(job)
 
 
+def _kill(p: subprocess.Popen) -> None:
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        p.terminate()
+
+
+def material_of(project: dict) -> str:
+    """The material for the safety check (its temperature window); unknown types are checked as PLA."""
+    from gcode_audit import MATERIALS
+
+    t = str(project.get("type") or "PLA").lower()
+    return t if t in MATERIALS else "pla"
+
+
+def cancel(jid: str) -> dict:
+    """Stop a test print that is still being made. Nothing is left behind but the log."""
+    job = get_job(jid)
+    if job.get("status") not in ("queued", "running"):
+        return job
+    job = _update(jid, status="cancelled", error="cancelled", finished=time.time())
+    with _lock:
+        p = _procs.get(jid)
+    if p is not None:
+        _kill(p)
+    return job
+
+
 def _update(jid: str, **kw) -> dict:
     with _lock:
+        if _jobs[jid].get("status") == "cancelled" and "status" in kw and kw["status"] != "cancelled":
+            return dict(_jobs[jid])  # a cancelled job stays cancelled
         _jobs[jid].update(kw)
         job = dict(_jobs[jid])
     _save(job)
@@ -285,15 +317,32 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
     work = d / "work"
     _update(jid, status="running", started=time.time())
     argv = build_argv(step, params, ctx, work)
+    if get_job(jid).get("status") == "cancelled":
+        return
     try:
-        r = subprocess.run(
+        p = subprocess.Popen(
             [sys.executable, "-m", "fcwizard.run_tool", step.tool, *argv],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=TIMEOUT,
             cwd=str(work),
             env=dict(os.environ, PYTHONUNBUFFERED="1", FCW_MODEL=json.dumps(step.model)),
+            start_new_session=True,  # cancel stops PrusaSlicer too
         )
+        with _lock:
+            _procs[jid] = p
+        try:
+            out, err = p.communicate(timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            _kill(p)
+            p.communicate()
+            raise
+        finally:
+            with _lock:
+                _procs.pop(jid, None)
+        if get_job(jid).get("status") == "cancelled":
+            return
+        r = subprocess.CompletedProcess(p.args, p.returncode, out, err)
         log = (r.stdout + r.stderr)[-20000:]
         if r.returncode != 0:
             err = fits_message(work, ctx["printer"]) or "the tool failed (exit %d)" % r.returncode
@@ -328,7 +377,7 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
     longest = max([float(params.get(k, 0)) for k in ("end_retraction", "retraction_length")] + [0])
     opts["max_retract"] = max(pr.max_retraction_mm, longest + 0.5) if step.tool in RETRACTION_TOOLS else pr.max_retraction_mm
     try:
-        res = audit(str(gpath), printer=pr.audit_printer, **opts)
+        res = audit(str(gpath), printer=pr.audit_printer, material=material_of(ctx["project"]), **opts)
         rep = res.as_dict()
         rep["options"] = opts
     except Exception as e:  # the audit must never be skipped silently
