@@ -121,3 +121,17 @@ def test_numbered_fields_and_pictures():
     for st in S.STEPS:
         for p in st.pictures:
             assert (static / p.file).exists(), p.file
+
+
+def test_estimates(tmp_path):
+    from fcwizard import estimate
+
+    g = tmp_path / "x.gcode"
+    g.write_text("G1 X1\n; filament used [mm] = 1000.0\n; estimated printing time (normal mode) = 1h 2m 40s\n")
+    e = estimate.from_gcode(g, "PLA", 1.75)
+    assert e["minutes"] == 63 and e["metres"] == 1.0 and e["grams"] == 3.0  # 1 m of 1.75 mm PLA is about 3 g
+    assert estimate.text(e) == "1 h 03 min · 3 g"
+    assert estimate.from_gcode(g, "PETG")["grams"] > e["grams"]
+    for st in S.STEPS:  # every test print has an estimate for the Vyper
+        if st.kind == "print":
+            assert S.ESTIMATES["anycubic-vyper"][st.id]["minutes"] > 0, st.id

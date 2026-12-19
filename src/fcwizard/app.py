@@ -71,6 +71,7 @@ def _view(project: dict) -> dict:
             "optional": s.optional,
             "extra": s.extra,
             "gains": S.TUNES[s.id].gains if s.id in S.TUNES else [],
+            "estimate": S.ESTIMATES.get(pr.id, {}).get(s.id),
             "status": (project.get("steps", {}).get(s.id) or {}).get("status", "todo"),
         }
         for s in S.STEPS

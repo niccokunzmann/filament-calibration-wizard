@@ -65,6 +65,7 @@ async function project(pid) {
   const item = (s, i) => `<li class="${s.status}"><span class="num">${i}</span>
       <a href="#/f/${esc(pid)}/${s.id}">${esc(s.title)}${s.optional ? ' <span class="muted">(optional)</span>' : ""}</a>
       <span class="badge">${s.kind === "print" ? "test print" : "measure"}</span>
+      ${s.estimate ? `<span class="est" title="estimated at the suggested settings">${esc(estText(s.estimate))}</span>` : ""}
       ${(s.gains || []).map((g) => `<span class="gain">${esc(g)}</span>`).join("")}
       <span class="badge ${s.status}">${s.status === "todo" ? "to do" : s.status}</span></li>`;
   const settings = Object.entries(p.settings);
@@ -72,6 +73,11 @@ async function project(pid) {
     <h1>${esc(p.name)}</h1>
     <p class="muted">${esc(p.brand || "")} ${esc(p.type)} ${esc(p.color || "")} on the ${esc(p.printer_profile.name)}
       ${p.link ? `· <a href="${esc(p.link)}" rel="noopener noreferrer">link</a>` : ""}</p>
+    ${(() => {
+      const sum = (list) => list.reduce((a, s) => ({minutes: a.minutes + (s.estimate?.minutes || 0), grams: a.grams + (s.estimate?.grams || 0)}), {minutes: 0, grams: 0});
+      const g = sum(guide.filter((s) => !s.optional)), x = sum(extra);
+      return `<p class="muted">Test prints at the suggested settings: about <b>${esc(estText(g))}</b> for the steps${x.minutes ? `, ${esc(estText(x))} more for the extra tests` : ""}.</p>`;
+    })()}
     <h2>Steps</h2><ol class="steps">${guide.map((s, i) => item(s, i + 1)).join("")}</ol>
     <h2>More tests</h2><ol class="steps">${extra.map((s, i) => item(s, "+")).join("")}</ol>
     <h2>Settings found so far</h2>
@@ -93,6 +99,14 @@ function inputFor(f, value) {
   if (f.type === "text" && f.name === "notes") return `<textarea name="${f.name}">${esc(v)}</textarea>`;
   const num = f.type === "float" || f.type === "int";
   return `<input name="${f.name}" value="${esc(v)}" ${num ? 'inputmode="decimal"' : ""} ${f.min != null ? `min="${f.min}"` : ""} ${f.max != null ? `max="${f.max}"` : ""}>`;
+}
+
+function estText(e) {
+  if (!e) return "";
+  const out = [];
+  if (e.minutes != null) out.push(e.minutes >= 60 ? `${Math.floor(e.minutes / 60)} h ${String(e.minutes % 60).padStart(2, "0")} min` : `${e.minutes} min`);
+  if (e.grams != null) out.push(`${Math.round(e.grams)} g`);
+  return out.join(" · ");
 }
 
 const markHtml = (m) => (m ? `<span class="mark">${esc(m)}</span>` : "");
@@ -138,6 +152,7 @@ async function stepPage(pid, sid) {
     ${st.warning ? `<div class="card bad">${esc(st.warning)}</div>` : ""}
     <div class="card"><h2>How</h2><ol class="how">${st.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ol></div>
     ${st.kind === "print" ? `<div class="card"><h2>1. Make the test print</h2>
+      ${st.estimate ? `<p class="est-line">At the suggested settings this print takes about <b>${esc(estText(st.estimate))}</b> of filament on the ${esc(p.printer_profile.name)}.</p>` : ""}
       <form id="gen" class="grid">${st.params.map((f) => field(f, f.value)).join("")}
         <div><label>&nbsp;</label><button id="genbtn">Generate</button></div></form>
       <p id="pvstate" class="muted">The 3D model these settings make:</p><div id="preview" class="viewer"></div>
@@ -385,6 +400,7 @@ async function watchJob(jid, done) {
         ${(a.errors || []).length + (a.warnings || []).length ? `<pre>${esc([...(a.errors || []), ...(a.warnings || [])].join("\n"))}</pre>` : ""}` : "";
     box.innerHTML = `<h2>Result</h2>
       ${j.status === "failed" ? `<p class="bad">${esc(j.error)}</p><pre>${esc(j.log)}</pre>` : ""}
+      ${j.estimate ? `<p>This print: about <b>${esc(estText(j.estimate))}</b> (${esc(j.estimate.metres)} m of filament).</p>` : ""}
       ${audit}
       <p class="row">${files.gcode ? `<a class="button" href="/api/jobs/${jid}/files/${encodeURIComponent(files.gcode)}">Download G-code</a>` : ""}
         ${files.stl ? `<a class="button secondary" href="/api/jobs/${jid}/files/${encodeURIComponent(files.stl)}">Download STL</a>` : ""}</p>

@@ -18,7 +18,7 @@ SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
-path = ["uv.lock", "packaging/flatpak/python3-deps.json", "packaging/linux/*.desktop"]
+path = ["uv.lock", "src/fcwizard/estimates.json", "packaging/flatpak/python3-deps.json", "packaging/linux/*.desktop"]
 SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 

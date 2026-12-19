@@ -49,6 +49,17 @@ class Field:
         return {k: getattr(self, k) for k in ("name", "label", "type", "unit", "help", "mark")}
 
 
+def _load_estimates() -> dict:
+    import json
+    from pathlib import Path
+
+    f = Path(__file__).with_name("estimates.json")
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
+ESTIMATES = _load_estimates()  # printer -> step -> {"minutes", "grams"} at the suggested settings (make estimates)
+
+
 @dataclass
 class Tunes:
     """What a step optimizes and what the right value does for the print."""
@@ -196,6 +207,7 @@ class Step:
             "why": self.why,
             "how": self.how,
             "tunes": TUNES[self.id].public() if self.id in TUNES else None,
+            "estimate": ESTIMATES.get(getattr(ctx.get("printer"), "id", ""), {}).get(self.id),
             "tool": self.tool,
             "optional": self.optional,
             "extra": self.extra,

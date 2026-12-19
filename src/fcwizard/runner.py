@@ -20,6 +20,7 @@ from pathlib import Path
 
 from gcode_audit import audit
 
+from . import estimate
 from . import steps as S
 from .store import data_dir, slug
 
@@ -316,6 +317,11 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
         text, n = rewrite_firmware_retraction(gpath.read_text(), float(pr.suggest.get("retraction_speed", 35)))
         gpath.write_text(text)
         log += "\nrewrote %d firmware retractions (G10/G11) into G1 E moves\n" % n
+    try:
+        est = estimate.from_gcode(gpath, ctx["project"].get("type"), float(ctx["settings"].get("filament_diameter") or 1.75))
+    except (OSError, ValueError):
+        est = None
+    _update(jid, estimate=est)
     opts = dict(step.audit)
     longest = max([float(params.get(k, 0)) for k in ("end_retraction", "retraction_length")] + [0])
     opts["max_retract"] = max(pr.max_retraction_mm, longest + 0.5) if step.tool in RETRACTION_TOOLS else pr.max_retraction_mm

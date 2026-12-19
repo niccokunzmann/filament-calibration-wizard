@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Nicco Kunzmann */
+[hidden] { display: none !important; }
 :root { --bg: #faf7f2; --fg: #2b2218; --muted: #7a6c5d; --accent: #8a5a2b; --ok: #2e7d32; --bad: #c62828; --card: #fff; --line: #e6ddd0; }
 @media (prefers-color-scheme: dark) { :root { --bg: #1d1915; --fg: #f1e9dd; --muted: #b3a593; --accent: #e0b36a; --card: #29231d; --line: #3d342a; } }
 * { box-sizing: border-box; }
@@ -69,3 +70,4 @@ button.printer { margin-left: auto; background: transparent; color: var(--fg); b
 dialog.printer { max-width: 34rem; }
 dialog.printer pre { max-height: 14rem; overflow: auto; font-size: .75rem; }
 .row.end { justify-content: flex-end; }
+.est { font-size: .78rem; color: var(--muted); white-space: nowrap; margin-left: .3rem; }
