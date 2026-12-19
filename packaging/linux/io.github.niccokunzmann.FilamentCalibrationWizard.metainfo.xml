@@ -5,22 +5,83 @@
   <id>io.github.niccokunzmann.FilamentCalibrationWizard</id>
   <name>Filament Calibration</name>
   <summary>Calibrate a new 3D printer filament step by step</summary>
+  <summary xml:lang="de">Ein neues 3D-Druck-Filament Schritt für Schritt kalibrieren</summary>
+  <summary xml:lang="es">Calibra paso a paso un filamento nuevo para tu impresora 3D</summary>
+  <summary xml:lang="fr">Calibrer pas à pas un nouveau filament pour imprimante 3D</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.niccokunzmann">
     <name>Nicco Kunzmann</name>
   </developer>
   <description>
-    <p>Walks you through calibrating a filament: measure the diameter, calibrate the extruder,
-    then print small tests for flow, temperature, retraction, maximum flow and overhangs. Enter
-    what you see and get the slicer settings at the end.</p>
-    <p>Test prints are made with filament-calibrator and PrusaSlicer for your printer. Every G-code
-    passes a safety check (gcode-audit) before it can be saved.</p>
+    <p>Better prints with every new filament. The app walks beginners through calibrating a filament on their 3D printer: measure the diameter, calibrate the extruder, then print small tests for flow, temperature, retraction, maximum flow, overhangs, bridges, sizes and fits.</p>
+    <p xml:lang="de">Bessere Drucke mit jedem neuen Filament. Die App führt Einsteiger durch die Kalibrierung eines Filaments auf ihrem 3D-Drucker: Durchmesser messen, Extruder kalibrieren, dann kleine Tests drucken für Fluss, Temperatur, Rückzug, maximalen Durchsatz, Überhänge, Brücken, Maße und Passungen.</p>
+    <p xml:lang="es">Mejores impresiones con cada filamento nuevo. La aplicación guía a quien empieza en la calibración de un filamento en su impresora 3D: medir el diámetro, calibrar el extrusor e imprimir pequeñas pruebas de flujo, temperatura, retracción, flujo máximo, voladizos, puentes, medidas y ajustes.</p>
+    <p xml:lang="fr">De meilleures impressions avec chaque nouveau filament. L’application guide les débutants dans la calibration d’un filament sur leur imprimante 3D : mesurer le diamètre, calibrer l’extrudeur, puis imprimer de petits tests de débit, température, rétraction, débit maximal, surplombs, ponts, dimensions et ajustements.</p>
+    <p>Each step shows the test print in 3D, how long it takes and how much filament it uses, and pictures of where to measure. Enter what you see and get the slicer settings at the end.</p>
+    <p xml:lang="de">Jeder Schritt zeigt den Testdruck in 3D, wie lange er dauert und wie viel Filament er braucht, und Bilder, wo gemessen wird. Trag ein, was du siehst, und erhalte am Ende die Einstellungen für den Slicer.</p>
+    <p xml:lang="es">Cada paso muestra la pieza de prueba en 3D, cuánto tarda y cuánto filamento usa, e imágenes de dónde medir. Introduce lo que ves y obtén al final los ajustes para el laminador.</p>
+    <p xml:lang="fr">Chaque étape montre l’impression de test en 3D, sa durée et la quantité de filament, ainsi que des images indiquant où mesurer. Saisissez ce que vous voyez et obtenez à la fin les réglages du trancheur.</p>
+    <p>Test prints are made with filament-calibrator and PrusaSlicer for your printer. Every G-code passes a safety check (gcode-audit) before it can be saved to the SD card or sent to the printer over USB.</p>
+    <p xml:lang="de">Die Testdrucke erzeugen filament-calibrator und PrusaSlicer für deinen Drucker. Jeder G-Code besteht eine Sicherheitsprüfung (gcode-audit), bevor er auf die SD-Karte gespeichert oder per USB an den Drucker geschickt werden kann.</p>
+    <p xml:lang="es">filament-calibrator y PrusaSlicer generan las pruebas para tu impresora. Cada código G pasa un control de seguridad (gcode-audit) antes de guardarse en la tarjeta SD o enviarse a la impresora por USB.</p>
+    <p xml:lang="fr">filament-calibrator et PrusaSlicer préparent les tests pour votre imprimante. Chaque G-code passe un contrôle de sécurité (gcode-audit) avant d’être enregistré sur la carte SD ou envoyé à l’imprimante par USB.</p>
   </description>
   <launchable type="desktop-id">io.github.niccokunzmann.FilamentCalibrationWizard.desktop</launchable>
-  <url type="homepage">https://github.com/niccokunzmann/filament-calibration-wizard</url>
+  <url type="homepage">https://filament-calibration-wizard.quelltext.eu/</url>
+  <url type="help">https://filament-calibration-wizard.quelltext.eu/download/</url>
+  <url type="bugtracker">https://github.com/niccokunzmann/filament-calibration-wizard/issues</url>
+  <url type="vcs-browser">https://github.com/niccokunzmann/filament-calibration-wizard</url>
+  <categories>
+    <category>Graphics</category>
+    <category>3DGraphics</category>
+    <category>Engineering</category>
+  </categories>
+  <keywords>
+    <keyword>3D printing</keyword>
+    <keyword>filament</keyword>
+    <keyword>calibration</keyword>
+    <keyword>G-code</keyword>
+  </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The steps, with the time and filament each test print needs</caption>
+      <caption xml:lang="de">Die Schritte, mit Zeit und Filament für jeden Testdruck</caption>
+      <caption xml:lang="es">Los pasos, con el tiempo y el filamento de cada prueba</caption>
+      <caption xml:lang="fr">Les étapes, avec la durée et le filament de chaque test</caption>
+      <image type="source">https://filament-calibration-wizard.quelltext.eu/screenshots/steps.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>Where to put the caliper, numbered like the input fields</caption>
+      <caption xml:lang="de">Wo der Messschieber angesetzt wird, nummeriert wie die Eingabefelder</caption>
+      <caption xml:lang="es">Dónde colocar el calibre, numerado como los campos</caption>
+      <caption xml:lang="fr">Où placer le pied à coulisse, numéroté comme les champs</caption>
+      <image type="source">https://filament-calibration-wizard.quelltext.eu/screenshots/measure.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>The test print in 3D before it is sliced</caption>
+      <caption xml:lang="de">Der Testdruck in 3D, bevor er gesliced wird</caption>
+      <caption xml:lang="es">La pieza de prueba en 3D antes de laminarla</caption>
+      <caption xml:lang="fr">L’impression de test en 3D avant le tranchage</caption>
+      <image type="source">https://filament-calibration-wizard.quelltext.eu/screenshots/preview.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>Printing over USB, with progress, pause and a safe stop</caption>
+      <caption xml:lang="de">Drucken über USB, mit Fortschritt, Pause und sicherem Stopp</caption>
+      <caption xml:lang="es">Imprimir por USB, con progreso, pausa y parada segura</caption>
+      <caption xml:lang="fr">Impression par USB, avec progression, pause et arrêt sûr</caption>
+      <image type="source">https://filament-calibration-wizard.quelltext.eu/screenshots/usb.jpg</image>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.1.0" date="2026-12-19"/>
+    <release version="0.1.0" date="2026-12-19">
+      <description>
+        <p>First release: the guided calibration steps with 3D previews, measuring pictures, time and filament estimates, printing from the SD card or over USB, and a safety check for every G-code.</p>
+        <p xml:lang="de">Erste Version: die geführten Kalibrierschritte mit 3D-Vorschau, Messbildern, Zeit- und Filamentschätzung, Drucken von der SD-Karte oder über USB und einer Sicherheitsprüfung für jeden G-Code.</p>
+        <p xml:lang="es">Primera versión: los pasos de calibración guiados con vista 3D, imágenes de medición, estimación de tiempo y filamento, impresión desde la tarjeta SD o por USB y un control de seguridad para cada código G.</p>
+        <p xml:lang="fr">Première version : les étapes de calibration guidées avec aperçu 3D, images de mesure, estimation de durée et de filament, impression depuis la carte SD ou par USB, et un contrôle de sécurité pour chaque G-code.</p>
+      </description>
+    </release>
   </releases>
 </component>

@@ -34,7 +34,7 @@ The app in its own window, with PrusaSlicer included (from Flathub's PrusaSlicer
 reachable from the network: the server only runs inside the app's sandbox.
 
 ```sh
-flatpak install --user https://niccokunzmann.github.io/filament-calibration-wizard/io.github.niccokunzmann.FilamentCalibrationWizard.flatpakref
+flatpak install --user https://filament-calibration-wizard.quelltext.eu/io.github.niccokunzmann.FilamentCalibrationWizard.flatpakref
 ```
 
 Or download `filament-calibration-wizard.flatpak` from the latest GitHub release and
