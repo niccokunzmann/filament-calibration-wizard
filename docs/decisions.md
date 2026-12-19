@@ -15,4 +15,5 @@ Decisions that are not obvious from the code, newest first, with the reason.
 - **Only one test print at a time** (FCW_WORKERS=1): slicing is CPU and memory heavy; parameters are validated (types, ranges, max retraction per printer, label text) before anything runs.
 - **Bridge test default 10-40 mm on beds under 320 mm**: 10-60 mm is 305 mm wide; a test that does not fit gets a clear message with its size.
 - **No bot protection yet**: compose binds to 127.0.0.1 by default. For a public deployment put it behind a reverse proxy with authentication (README). The earlier request for a public generator service with bot protection was paused in favour of this app.
-- **Prompts are recorded** with a Claude Code UserPromptSubmit hook into docs/prompts.md, secrets replaced.
+- **Prompts are recorded with ai-prompt-auto-commit** (pre-commit), as in child-time-keeper: prompts go to .prompts/ and into the commit messages. docs/prompts.md keeps the prompts from before.
+- **pre-commit for all checks** (ruff, REUSE, secrets, file hygiene), the same setup as child-time-keeper.

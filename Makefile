@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Nicco Kunzmann
 PY   ?= .venv/bin/python
-RUFF  = uvx ruff@0.15
+RUFF  = uvx ruff@0.17.8
 AUDIT ?= ../gcode-audit
 
 .PHONY: help setup run test test-print docker docker-test up down logs format lint reuse check build clean
@@ -16,8 +16,8 @@ help:
 setup:
 	uv venv -q --allow-existing --python 3.12 .venv
 	VIRTUAL_ENV=.venv uv pip install -q -e $(AUDIT) -e . pytest httpx
-	git config core.hooksPath .githooks
-	chmod +x .githooks/pre-commit tools/*.py tools/*.sh
+	git config --unset core.hooksPath || true
+	uvx pre-commit install
 run:
 	FCW_DATA=data $(PY) -m fcwizard.app
 test:
@@ -41,7 +41,8 @@ lint:
 	$(RUFF) check -q .
 reuse:
 	reuse lint -q
-check: lint reuse test
+check: test
+	uvx pre-commit run --all-files
 build:
 	rm -rf dist && uv build -q
 clean:

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+# Set up once per clone:  make setup   (installs these hooks)
+# Run on everything:      uvx pre-commit run --all-files
+default_install_hook_types: [pre-commit, prepare-commit-msg, post-commit]
+
+repos:
+  # Prompts given to AI assistants are recorded in .prompts/ and appended to the commit message.
+  - repo: https://github.com/PyCalendar/ai-prompt-auto-commit
+    rev: v0.2.1
+    hooks:
+      - id: prepare-ai-repository
+      - id: unstage-ai-prompts
+      - id: append-ai-prompts
+      - id: archive-ai-prompts
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: debug-statements
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        exclude: \.(md|gcode)$
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8 # also update RUFF in the Makefile
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/fsfe/reuse-tool
+    rev: v6.3.0
+    hooks:
+      - id: reuse-lint-file
+
+  - repo: local
+    hooks:
+      - id: no-secrets
+        name: No API keys or tokens
+        entry: sh tools/check-secrets.sh
+        language: system
+        pass_filenames: false
+        always_run: true

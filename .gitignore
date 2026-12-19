@@ -7,3 +7,9 @@ dist/
 build/
 data/
 *.egg-info/
+/.prompts/
+.flatpak-builder/
+build-dir/
+repo/
+*.flatpak
+*private.asc

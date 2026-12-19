@@ -1,7 +1,7 @@
 version = 1
 
 [[annotations]]
-path = ["README.md", "CHANGELOG.md", "CLAUDE.md", "docs/**", ".gitignore", ".dockerignore", ".claude/settings.json"]
+path = ["README.md", "CHANGELOG.md", "CLAUDE.md", "docs/**", ".gitignore", ".pre-commit-config.yaml", ".dockerignore", ".claude/**", ".codex/**", ".github/assistant-guidelines.md", "AGENTS.md"]
 SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 

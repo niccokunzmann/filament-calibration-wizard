@@ -2,8 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Nicco Kunzmann -->
 # Prompts
 
-The prompts this project was built from, oldest first (recorded by tools/record-prompt.py;
-secrets are replaced before writing). The first ones were given while working in the 3D repository
+The prompts this project was built from, oldest first from before ai-prompt-auto-commit
+recorded them in the commit messages. The first ones were given while working in the 3D repository
 (https://github.com/niccokunzmann/3d-models), where this started.
 
 ## 2026-12-19
