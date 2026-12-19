@@ -8,6 +8,7 @@ APP_ID   := io.github.niccokunzmann.FilamentCalibrationWizard
 MANIFEST := packaging/flatpak/$(APP_ID).yml
 BUILDER  ?= flatpak run --user org.flatpak.Builder
 
+VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
 .PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site
 .PHONY: guides licenses estimates
 .PHONY: help setup run test test-print docker docker-test up down logs format lint reuse check build clean
@@ -95,8 +96,9 @@ GPG_PRIVATE_KEY ?= ../child-time-keeper/flatpak-repo-private.asc
 flatpak-sign:
 	sh tools/flatpak-sign.sh $(GPG_PRIVATE_KEY) packaging/flatpak/flatpak-repo.gpg repo $(APP_ID)
 
-site:
-	python3 packaging/pages/build_site.py --repo repo --out site --gpg-public-key packaging/flatpak/flatpak-repo.gpg
+site: ## the website (Hugo 0.172.2) with the signed Flatpak repository in website/public
+	python3 -I packaging/pages/prepare_site.py --repo repo --version "$(VERSION)" --gpg-public-key packaging/flatpak/flatpak-repo.gpg
+	hugo --source website --minify
 
 # The Licenses tab of the About page: REUSE + pip-licenses (runtime packages of uv.lock)
 licenses:

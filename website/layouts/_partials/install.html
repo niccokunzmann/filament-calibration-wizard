@@ -1,0 +1,14 @@
+{{- $ref := printf "%s.flatpakref" site.Params.appId | absURL -}}
+{{- $repofile := printf "%s.flatpakrepo" site.Params.remoteName | absURL -}}
+{{- $remote := site.Params.remoteName -}}
+<p><a class="button" href="{{ $ref }}" download>Install Filament Calibration</a></p>
+<p>Opening the downloaded file installs the app with your software centre (GNOME Software, KDE Discover).
+  Or install it in a terminal:</p>
+<pre><code>flatpak install --user {{ $ref }}</code></pre>
+<p>Updates come with your other Flatpak apps (<code>flatpak update</code>). Then start <b>Filament Calibration</b> from the app menu.</p>
+{{- with hugo.Data.release.gpg_fingerprint }}
+<p class="muted">The app is signed with the key <code>{{ . }}</code> (<a href="{{ "filament-calibration-wizard.gpg" | absURL }}">download</a>).
+  To add the repository by hand:</p>
+<pre><code>flatpak remote-add --user --if-not-exists {{ $remote }} {{ $repofile }}
+flatpak install --user {{ $remote }} {{ site.Params.appId }}</code></pre>
+{{- end }}

@@ -31,6 +31,17 @@ jobs:
           VIRTUAL_ENV=.venv uv pip install -e . pytest httpx  # gcode-audit from ../gcode-audit (tool.uv.sources)
           uvx pre-commit run --all-files --show-diff-on-failure
           .venv/bin/python -m pytest -q tests/test_steps.py tests/test_api.py
+      - name: Install Hugo
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: "0.172.2"
+          extended: true
+      - name: The website builds
+        working-directory: filament-calibration-wizard
+        run: |
+          mkdir -p /tmp/emptyrepo
+          python3 -I packaging/pages/prepare_site.py --repo /tmp/emptyrepo --gpg-public-key packaging/flatpak/flatpak-repo.gpg
+          hugo --source website --minify
       - name: Flatpak dependency list matches uv.lock
         working-directory: filament-calibration-wizard
         run: |
@@ -114,12 +125,18 @@ jobs:
         with: {name: flatpak-repo}
       - id: pages
         uses: actions/configure-pages@v5
+      - name: Install Hugo
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: "0.172.2"
+          extended: true
       - name: Build the site
         run: |
           tar -xf flatpak-repo.tar
-          python3 packaging/pages/build_site.py --repo repo --out site --version "$GITHUB_REF_NAME" \
-            --base-url "${{ steps.pages.outputs.base_url }}/" $( [ -f public.gpg ] && echo --gpg-public-key public.gpg )
+          python3 -I packaging/pages/prepare_site.py --repo repo --version "$GITHUB_REF_NAME" \
+            $( [ -f public.gpg ] && echo --gpg-public-key public.gpg )
+          hugo --source website --minify --baseURL "${{ steps.pages.outputs.base_url }}/"
       - uses: actions/upload-pages-artifact@v3
-        with: {path: site}
+        with: {path: website/public}
       - id: deploy
         uses: actions/deploy-pages@v4

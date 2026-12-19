@@ -14,3 +14,7 @@ repo/
 *.flatpak
 *private.asc
 site/
+
+website/public/
+website/generated/
+website/.hugo_build.lock

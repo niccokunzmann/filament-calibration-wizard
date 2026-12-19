@@ -393,7 +393,7 @@ def tolerance(spec, holes):
     ob = import_stl(spec["stl"])
     vs = verts(ob)
     lo, hi = bbox(vs)
-    tall = [v for v in vs if v.z > lo.z + 7]
+    tall = [v for v in vs if v.z > lo.z + (hi.z - lo.z) * 0.6]  # the pegs
     peg_x = [(a + b) / 2 for a, b in clusters([v.x for v in tall], 2.0)]
     peg_y = sum(v.y for v in tall) / len(tall)
     hole_y = lo.y + (hi.y - lo.y) * (0.25 if peg_y > (lo.y + hi.y) / 2 else 0.75)
@@ -402,15 +402,15 @@ def tolerance(spec, holes):
     anchors = {}
     for i, x in enumerate(peg_x):
         anchors["h%d" % (i + 1)] = (x, hole_y - ds[i] / 2 - 4, plate_top + 1)
-        anchors["p%d" % (i + 1)] = (x, peg_y - ds[i] / 2 - 4, lo.z + 13)
+        anchors["p%d" % (i + 1)] = (x, peg_y - ds[i] / 2 - 4, hi.z + 3)
     k = min(3, len(peg_x) - 1)
     d = ds[k]
     if holes:
         c = caliper(d - 0.1, flip=True)
-        place_inner(c, (peg_x[k] + d / 2, hole_y, plate_top - 2.5), (-1, 0, 0), (0, 0, -1), depth=27)
+        place_inner(c, (peg_x[k] + d / 2, hole_y, plate_top - min(2.5, (plate_top - lo.z) / 2)), (-1, 0, 0), (0, 0, -1), depth=27)
     else:
         c = caliper(d + 0.1)
-        place(c, (peg_x[k] - d / 2, peg_y, lo.z + 8), (1, 0, 0), (0, 0, -1), depth=-34)
+        place(c, (peg_x[k] - d / 2, peg_y, lo.z + (hi.z - lo.z) * 0.7), (1, 0, 0), (0, 0, -1), depth=-34)
     anchors["reading"] = reading_at(c)
     camera(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 5), (0.1, -1.0, 0.8), objs=[ob], points=cal_points(c)[:4], margin=1.03)
     render("tolerance-holes" if holes else "tolerance-pegs", anchors, {"diameters": ds, "measured": k + 1})

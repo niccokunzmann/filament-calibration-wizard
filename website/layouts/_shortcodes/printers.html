@@ -1,0 +1,13 @@
+{{- /* The printer profiles of the app (src/fcwizard/printers/*.yaml). .Get 0: "tested" or "supported" */ -}}
+{{- $tested := eq (.Get 0) "tested" -}}
+{{- $list := slice -}}
+{{- range $id, $p := hugo.Data.printers -}}{{- if eq (default false $p.tested) $tested -}}{{- $list = $list | append $p -}}{{- end -}}{{- end -}}
+<table class="printers">
+  <tr><th>Printer</th><th>Build volume</th><th>Extruder</th><th>Firmware</th></tr>
+  {{- range sort $list "name" }}
+  <tr><td><b>{{ .name }}</b>{{ with .notes }}<br><small class="muted">{{ . }}</small>{{ end }}</td>
+    <td>{{ .bed_x }} × {{ .bed_y }} × {{ .max_z }} mm</td>
+    <td>{{ if eq .extruder "direct" }}direct drive{{ else }}Bowden tube{{ end }}</td>
+    <td>{{ default "Marlin" .firmware }}</td></tr>
+  {{- end }}
+</table>

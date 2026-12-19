@@ -868,9 +868,9 @@ STEPS: list[Step] = [
         compute=c_tolerance,
         pictures=[
             Picture(
-                "tolerance-holes.jpg", "Holes ① to ⑥ from the smallest: the upper jaws inside the hole, opened until they touch."
+                "tolerance-holes.jpg", "Holes ① to ④ from the smallest: the upper jaws inside the hole, opened until they touch."
             ),
-            Picture("tolerance-pegs.jpg", "Pegs ① to ⑥ from the smallest: the lower jaws around the peg."),
+            Picture("tolerance-pegs.jpg", "Pegs ① to ④ from the smallest: the lower jaws around the peg."),
         ],
         file_params=lambda p: "%g-%gmm" % (min(nums(p["diameters"])), max(nums(p["diameters"]))),
     ),

@@ -32,3 +32,14 @@ path = ["src/fcwizard/static/guides/**"]
 SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 SPDX-FileComment = "rendered by make guides (tools/guides/) from the filament-calibrator test models"
+
+[[annotations]]
+path = ["website/layouts/**", "website/data/.gitkeep"]
+SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ["website/static/screenshots/**"]
+SPDX-FileCopyrightText = "2026 Nicco Kunzmann"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+SPDX-FileComment = "screenshots of the app"

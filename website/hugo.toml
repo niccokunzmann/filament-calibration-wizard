@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nicco Kunzmann
+# The website: filament-calibration-wizard.quelltext.eu (GitHub Pages). make site builds it.
+baseURL = "https://filament-calibration-wizard.quelltext.eu/"
+title = "Filament Calibration"
+disablePathToLower = true
+disableKinds = ["taxonomy", "term", "RSS", "sitemap", "404"]
+enableRobotsTXT = false
+
+# Our own pages may contain HTML (figures, buttons).
+[markup.goldmark.renderer]
+  unsafe = true
+
+[params]
+  appId = "io.github.niccokunzmann.FilamentCalibrationWizard"
+  remoteName = "filament-calibration-wizard"
+  flathubRepo = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+  source = "https://github.com/niccokunzmann/filament-calibration-wizard"
+  newPrinter = "https://github.com/niccokunzmann/filament-calibration-wizard/issues/new?title=Please+add+my+printer%3A+"
+  description = "Better prints with every new filament: a desktop app that walks beginners through calibrating their 3D printer, step by step."
+
+[mediaTypes."application/vnd.flatpak.repo"]
+  suffixes = ["flatpakrepo"]
+[mediaTypes."application/vnd.flatpak.ref"]
+  suffixes = ["flatpakref"]
+[outputFormats.flatpakrepo]
+  mediaType = "application/vnd.flatpak.repo"
+  baseName = "filament-calibration-wizard"
+  isPlainText = true
+  notAlternative = true
+[outputFormats.flatpakref]
+  mediaType = "application/vnd.flatpak.ref"
+  baseName = "io.github.niccokunzmann.FilamentCalibrationWizard"
+  isPlainText = true
+  notAlternative = true
+[outputs]
+  home = ["html", "flatpakrepo", "flatpakref"]
+
+# Build outputs (Flatpak repository, release data) are written to generated/ by
+# packaging/pages/prepare_site.py. The printers page reads the app's printer profiles.
+[[module.mounts]]
+  source = "static"
+  target = "static"
+[[module.mounts]]
+  source = "generated/static"
+  target = "static"
+[[module.mounts]]
+  source = "../packaging/linux/io.github.niccokunzmann.FilamentCalibrationWizard.svg"
+  target = "static/icon.svg"
+[[module.mounts]]
+  source = "data"
+  target = "data"
+[[module.mounts]]
+  source = "generated/data"
+  target = "data"
+[[module.mounts]]
+  source = "../src/fcwizard/printers"
+  target = "data/printers"
+[[module.mounts]]
+  source = "assets"
+  target = "assets"
+[[module.mounts]]
+  source = "../CHANGELOG.md"
+  target = "assets/CHANGELOG.md"

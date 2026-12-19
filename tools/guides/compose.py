@@ -72,7 +72,7 @@ MARKS = {
         ("X", "num", "X", None),
         ("Y", "num", "Y", None),
         ("Z", "num", "Z", None),
-        ("reading", "caption", "Each arm from end to end: here X, 100.0 mm", None),
+        ("reading", "caption", "Each arm from end to end: here X, {x:.1f} mm", None),
     ],
     "tolerance-holes": [("h%d" % i, "num", str(i), None) for i in range(1, 7)]
     + [("reading", "caption", "Holes: the small upper jaws inside the hole, here hole 4", None)],
@@ -120,6 +120,8 @@ def main():
                 continue
             at = meta["anchors"][key]
             if kind == "caption":  # at the bottom, so it never covers the caliper's display
+                if "{" in text:  # values of this model, e.g. the arm length
+                    text = text.format(x=(notes.get("size") or [0])[0])
                 pill(d, (w / 2, h - 26), text, INK)
                 continue
             if kind == "num":

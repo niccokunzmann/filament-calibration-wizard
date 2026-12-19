@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- Website for beginners: filament-calibration-wizard.quelltext.eu (download, printers, changes, about).
 - AI agents (MCP): switch it on under About → AI agents and add the app to Claude Code with one command.
   Agents can read filaments and measurements, make and cancel test prints, show a page in the window and
   watch, pause or safely stop a USB print. They cannot run commands, use files, send printer commands or

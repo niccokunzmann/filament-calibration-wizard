@@ -1,0 +1,5 @@
+{{- /* CHANGELOG.md from the repository root, without its title. */ -}}
+{{- with resources.Get "CHANGELOG.md" -}}
+  {{- $text := .Content | replaceRE `(?s)<!--.*?-->` "" | replaceRE `(?m)\A\s*# [^\n]*\n` "" -}}
+  {{- $.Page.RenderString (dict "display" "block") $text -}}
+{{- end -}}

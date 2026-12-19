@@ -28,8 +28,7 @@ suggest:                       # starting points for the tests on this printer
   retraction_speed: 40
   retraction_length: 6
 notes: >
-  Stock firmware: send commands (M92, M500, M503) over USB (Pronterface, OctoPrint) or use
-  the menu. Copy G-code to the top level of the SD card: the Vyper does not read folders.
+  Stock firmware: the app sends the E-steps over USB, or set them in the printer's menu. Copy G-code to the top level of the SD card: the Vyper does not read folders.
 # Start and end G-code. {bed_temp}, {hotend_temp}: first-layer temperatures. No other placeholders.
 start_gcode: |
   ; Anycubic Vyper start (filament-calibration-wizard)
