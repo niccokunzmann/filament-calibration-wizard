@@ -116,7 +116,7 @@ def test_numbered_fields_and_pictures():
     assert em["settings"]["extrusion_multiplier"] == 0.9
     tol = S.c_tolerance({"holes": ["2.8", "", "7.8"], "pegs": "3.1,5.1"}, {**ctx, "job_params": {"diameters": "3,5,8"}})
     assert tol["settings"]["hole_offset_mm"] == -0.2 and tol["settings"]["peg_offset_mm"] == 0.1
-    assert S.BY_ID["tolerance"].public(ctx)["default_levels"] == [3, 5, 8, 10, 12, 15]
+    assert S.BY_ID["tolerance"].public(ctx)["default_levels"] == [3, 5, 8, 10]
     static = Path(S.__file__).parent / "static" / "guides"
     for st in S.STEPS:
         for p in st.pictures:

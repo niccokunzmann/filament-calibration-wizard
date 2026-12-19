@@ -115,6 +115,7 @@ def build_argv(step: S.Step, params: dict, ctx: dict, outdir: Path) -> list[str]
     if step.tool not in RETRACTION_TOOLS:
         extra.append("--retract-length=%g" % float(st.get("retraction_mm", pr.suggest.get("retraction_length", 0.8))))
         extra.append("--retract-speed=%g" % float(st.get("retraction_speed_mm_s", pr.suggest.get("retraction_speed", 35))))
+    extra += list(step.slicer)
     extra += ["--start-gcode=" + pr.start_prusaslicer(), "--end-gcode=" + pr.end_prusaslicer()]
     return argv + ["--extra-slicer-args"] + extra
 
@@ -192,7 +193,7 @@ def preview(project: dict, printer, step: S.Step, raw_params: dict) -> Path:
     ctx = context(project, printer)
     params = clean_params(step, raw_params, ctx)
     key = hashlib.sha256(
-        json.dumps([step.id, params, project.get("type", "PLA"), printer.id], sort_keys=True).encode()
+        json.dumps([step.id, params, project.get("type", "PLA"), printer.id, step.model], sort_keys=True).encode()
     ).hexdigest()[:24]
     d = data_dir() / "previews" / key
     out = d / "model.stl"
@@ -211,6 +212,7 @@ def preview(project: dict, printer, step: S.Step, raw_params: dict) -> Path:
             text=True,
             timeout=300,
             cwd=str(work),
+            env=dict(os.environ, FCW_MODEL=json.dumps(step.model)),
         )
         stls = sorted(work.glob("*.stl"))
         if r.returncode != 0 or not stls:
@@ -290,7 +292,7 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
             text=True,
             timeout=TIMEOUT,
             cwd=str(work),
-            env=dict(os.environ, PYTHONUNBUFFERED="1"),
+            env=dict(os.environ, PYTHONUNBUFFERED="1", FCW_MODEL=json.dumps(step.model)),
         )
         log = (r.stdout + r.stderr)[-20000:]
         if r.returncode != 0:

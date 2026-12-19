@@ -1,9 +1,9 @@
 {
  "anycubic-vyper": {
   "bridging": {
-   "grams": 14.9,
-   "metres": 4.99,
-   "minutes": 140
+   "grams": 4.3,
+   "metres": 1.44,
+   "minutes": 40
   },
   "cooling": {
    "grams": 5.4,
@@ -21,9 +21,9 @@
    "minutes": 22
   },
   "overhang": {
-   "grams": 38.7,
-   "metres": 12.99,
-   "minutes": 298
+   "grams": 7.6,
+   "metres": 2.55,
+   "minutes": 59
   },
   "retraction": {
    "grams": 3.2,
@@ -36,9 +36,9 @@
    "minutes": 31
   },
   "shrinkage": {
-   "grams": 23.5,
-   "metres": 7.87,
-   "minutes": 180
+   "grams": 9.2,
+   "metres": 3.1,
+   "minutes": 80
   },
   "temperature": {
    "grams": 30.1,
@@ -46,9 +46,9 @@
    "minutes": 246
   },
   "tolerance": {
-   "grams": 24.5,
-   "metres": 8.21,
-   "minutes": 172
+   "grams": 5.2,
+   "metres": 1.75,
+   "minutes": 40
   },
   "volumetric_flow": {
    "grams": 7.4,

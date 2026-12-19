@@ -198,6 +198,10 @@ class Step:
     audit: dict = field(default_factory=dict)  # gcode-audit options for this test
     file_params: Callable | None = None  # params -> text for the file name, e.g. 230-190C
     pictures: list[Picture] = field(default_factory=list)  # how to measure or what to look for
+    # Smaller, faster test models: fields of the tool's model config ("config") and module constants
+    # ("constants", "module.NAME"), and extra PrusaSlicer options (lighter walls and infill).
+    model: dict = field(default_factory=dict)
+    slicer: list[str] = field(default_factory=list)
 
     def public(self, ctx) -> dict:
         return {
@@ -715,9 +719,19 @@ STEPS: list[Step] = [
             "Pick the steepest angle that is still clean underneath.",
             "If overhangs droop early, raise the fan or lower the temperature and print again.",
         ],
-        params=[
-            Param("angles", "Angles", "floats", "degrees from vertical", suggest=lambda c: "20,25,30,35,40,45,50,55,60,65,70")
-        ],
+        params=[Param("angles", "Angles", "floats", "degrees from vertical", suggest=lambda c: "30,35,40,45,50,55,60,65,70")],
+        model={
+            "config": {
+                "wall_thickness": 2.0,
+                "wall_height": 12.0,
+                "surface_length": 12.0,
+                "surface_width": 8.0,
+                "surface_thickness": 1.2,
+                "surface_spacing": 2.0,
+                "base_margin": 3.0,
+            }
+        },
+        slicer=["--perimeters=2", "--fill-density=10%"],
         results=[Field("best", "Steepest clean angle", "level", "deg")],
         levels=lambda p: nums(p["angles"]),
         compute=c_overhang,
@@ -773,6 +787,8 @@ STEPS: list[Step] = [
         why="Plastic shrinks as it cools. Measuring long arms shows the scale to apply per axis.",
         how=["Print the cross.", "Measure the X, Y and Z arms end to end."],
         params=[Param("arm_length", "Arm length", "float", "mm", min=50, max=200, suggest=lambda c: 100.0)],
+        model={"config": {"arm_size": 6.0}, "constants": {"shrinkage_model.WINDOW_SIZE": 3.0}},
+        slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
         results=[
             Field("arm_mm", "Arm length in the model", "float", "mm", "the arm length you generated (100)"),
             Field("x_mm", "X arm", "float", "mm", "end to end", mark="X"),
@@ -792,7 +808,18 @@ STEPS: list[Step] = [
         extra=True,
         why="Holes print smaller and pegs bigger than drawn. The offset tells you how much to add.",
         how=["Print the plate with holes and pegs.", "Measure every hole and peg in the order of the nominal sizes."],
-        params=[Param("diameters", "Diameters", "floats", "mm", suggest=lambda c: "3,5,8,10,12,15")],
+        params=[Param("diameters", "Diameters", "floats", "mm", suggest=lambda c: "3,5,8,10")],
+        model={
+            "config": {
+                "plate_thickness": 2.5,
+                "peg_height": 5.0,
+                "peg_base_height": 1.0,
+                "column_spacing": 15.0,
+                "row_spacing": 16.0,
+                "plate_margin": 3.0,
+            }
+        },
+        slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
         results=[
             Field("holes", "Holes", "per_level", "mm", "the small upper jaws inside each hole"),
             Field("pegs", "Pegs", "per_level", "mm", "the big lower jaws around each peg"),
@@ -823,9 +850,19 @@ STEPS: list[Step] = [
                 "floats",
                 "mm",
                 help="all spans side by side must fit on the bed",
-                suggest=lambda c: "10,20,30,40,50,60" if c["printer"].bed_x >= 320 else "10,20,30,40",
-            )
+                suggest=lambda c: "10,20,30,40",
+            ),
         ],
+        model={
+            "config": {
+                "pillar_width": 3.0,
+                "pillar_depth": 6.0,
+                "pillar_height": 6.0,
+                "bridge_thickness": 1.0,
+                "base_margin": 3.0,
+            }
+        },
+        slicer=["--perimeters=2", "--fill-density=10%"],
         results=[Field("best", "Longest good bridge", "level", "mm")],
         levels=lambda p: nums(p["spans"]),
         compute=c_best("max_bridge_mm", "mm"),
