@@ -370,7 +370,7 @@ def c_overhang(res, ctx):
 
 
 def c_shrink(res, ctx):
-    arm = float(res.get("arm_mm") or 100)
+    arm = float(res.get("arm_mm") or ctx.get("job_params", {}).get("arm_length") or 80)
     out, s = [], {}
     for ax in ("x", "y", "z"):
         v = res.get(ax + "_mm")
@@ -411,6 +411,44 @@ LEVEL = Field("best", "Best level", "level", help="The level that looks best.")
 
 def pa_levels(p):
     return frange(float(p["start_pa"]), float(p["end_pa"]), float(p["pa_step"]))
+
+
+# The temperature tower of filament-calibrator, scaled down: same features (overhangs, bridge, cones,
+# holes), a fraction of the printing time. The lengths of temp_model.py, scaled together.
+TEMP_TOWER_SCALE = 0.6
+_TEMP_ORIGINAL = {
+    "BASE_LENGTH": 89.3,
+    "BASE_WIDTH": 20.0,
+    "BASE_FILLET": 4.0,
+    "TIER_LENGTH": 79.0,
+    "TIER_WIDTH": 10.0,
+    "TIER_HEIGHT": 10.0,
+    "OVERHANG_45_X": 10.0,
+    "OVERHANG_35_X": 14.281,
+    "CUTOUT_LENGTH": 30.0,
+    "CUTOUT_HEIGHT": 9.0,
+    "CUTOUT_OFFSET": 15.0,
+    "CONE_HEIGHT": 5.0,
+    "SM_CONE_DIAM": 3.0,
+    "SM_CONE_OFFSET": 5.0,
+    "LG_CONE_DIAM": 5.0,
+    "LG_CONE_OFFSET": 25.0,
+    "HOLE_DIAM": 3.0,
+    "HOLE_45_OFFSET": 3.671,
+    "HOLE_35_OFFSET": 75.0,
+    "HORIZ_HOLE_LEN": 5.0,
+    "TEST_CUTOUT_H_OFFSET": 47.0,
+    "TEST_CUTOUT_DEPTH": 8.0,
+    "PROTRUSION_LENGTH": 16.0,
+    "TEMP_LABEL_V_OFFSET": 6.0,
+    "TEMP_LABEL_H_OFFSET": 25.0,
+}
+TEMP_TOWER_MODEL = {
+    "constants": dict(
+        {"temp_model." + k: round(v * TEMP_TOWER_SCALE, 3) for k, v in _TEMP_ORIGINAL.items()},
+        **{"temp_model.TEMP_LABEL_SIZE": 4.0},  # still readable
+    )
+}
 
 
 STEPS: list[Step] = [
@@ -531,7 +569,7 @@ STEPS: list[Step] = [
             "Measure the wall in the middle of each side, away from corners and the seam.",
             "Enter the values: the multiplier is expected width / measured width.",
         ],
-        params=[Param("cube_size", "Cube size", "float", "mm", min=20, max=60, suggest=lambda c: 40.0)],
+        params=[Param("cube_size", "Cube size", "float", "mm", min=20, max=60, suggest=lambda c: 30.0)],
         results=[
             *[
                 Field(n, "Side %d" % (i + 1), "float", "mm", "for example 0.47" if i == 0 else "", mark=str(i + 1))
@@ -556,6 +594,8 @@ STEPS: list[Step] = [
         "print",
         tool="temp_cli",
         short="temperature-tower",
+        model=TEMP_TOWER_MODEL,
+        slicer=["--perimeters=2", "--fill-density=10%"],
         why="Each filament has its own best temperature: strong layers, clean overhangs, little stringing.",
         how=[
             "Print the tower: the temperature drops level by level from the bottom.",
@@ -786,11 +826,11 @@ STEPS: list[Step] = [
         extra=True,
         why="Plastic shrinks as it cools. Measuring long arms shows the scale to apply per axis.",
         how=["Print the cross.", "Measure the X, Y and Z arms end to end."],
-        params=[Param("arm_length", "Arm length", "float", "mm", min=50, max=200, suggest=lambda c: 100.0)],
+        params=[Param("arm_length", "Arm length", "float", "mm", min=50, max=200, suggest=lambda c: 80.0)],
         model={"config": {"arm_size": 6.0}, "constants": {"shrinkage_model.WINDOW_SIZE": 3.0}},
         slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
         results=[
-            Field("arm_mm", "Arm length in the model", "float", "mm", "the arm length you generated (100)"),
+            Field("arm_mm", "Arm length in the model", "float", "mm", "empty: the arm length of the print (80)"),
             Field("x_mm", "X arm", "float", "mm", "end to end", mark="X"),
             Field("y_mm", "Y arm", "float", "mm", "end to end", mark="Y"),
             Field("z_mm", "Z arm (height)", "float", "mm", "bed to top", mark="Z"),

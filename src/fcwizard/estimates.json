@@ -11,9 +11,9 @@
    "minutes": 30
   },
   "extrusion_multiplier": {
-   "grams": 3.4,
-   "metres": 1.16,
-   "minutes": 19
+   "grams": 2.0,
+   "metres": 0.67,
+   "minutes": 14
   },
   "linear_advance": {
    "grams": 5.0,
@@ -36,14 +36,14 @@
    "minutes": 31
   },
   "shrinkage": {
-   "grams": 9.2,
-   "metres": 3.1,
-   "minutes": 80
+   "grams": 7.3,
+   "metres": 2.46,
+   "minutes": 63
   },
   "temperature": {
-   "grams": 30.1,
-   "metres": 10.08,
-   "minutes": 246
+   "grams": 8.0,
+   "metres": 2.67,
+   "minutes": 87
   },
   "tolerance": {
    "grams": 5.2,

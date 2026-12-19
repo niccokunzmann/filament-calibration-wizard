@@ -22,6 +22,30 @@ def _stop(*_a, **_k):
     raise _ModelDone
 
 
+def _set_constant(old, const: str, value) -> None:
+    """Set a model constant everywhere filament-calibrator copied it: the module that defines it,
+    modules that did `from x import CONST`, and default arguments named like it
+    (temp_insert.compute_temp_tiers(tier_height=TIER_HEIGHT) is bound when the module loads)."""
+    param = const.lower()
+    for mname, m in list(sys.modules.items()):
+        if not mname.startswith("filament_calibrator") or m is None:
+            continue
+        if getattr(m, const, None) is old:
+            setattr(m, const, value)
+        for obj in list(vars(m).values()):
+            f = getattr(obj, "__func__", obj)
+            code = getattr(f, "__code__", None)
+            if code is None or getattr(f, "__module__", "") != mname:
+                continue
+            names = code.co_varnames[: code.co_argcount]
+            if f.__defaults__ and param in names:
+                i = names.index(param) - (len(names) - len(f.__defaults__))
+                if i >= 0 and f.__defaults__[i] is old:
+                    d = list(f.__defaults__)
+                    d[i] = value
+                    f.__defaults__ = tuple(d)
+
+
 def _apply_model(mod, spec: dict) -> None:
     """Smaller test models: change fields of the model config and constants of the model module."""
     for name, value in (spec.get("constants") or {}).items():
@@ -29,7 +53,7 @@ def _apply_model(mod, spec: dict) -> None:
         m = importlib.import_module("filament_calibrator." + module)
         if not hasattr(m, const):
             raise SystemExit("unknown model constant %s" % name)
-        setattr(m, const, value)
+        _set_constant(getattr(m, const), const, value)
     cfg = spec.get("config") or {}
     if not cfg:
         return
