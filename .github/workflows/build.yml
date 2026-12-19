@@ -124,7 +124,9 @@ jobs:
           tar -xf flatpak-repo.tar
           python3 -I packaging/pages/prepare_site.py --repo repo --version "$GITHUB_REF_NAME" \
             $( [ -f public.gpg ] && echo --gpg-public-key public.gpg )
-          hugo --source website --minify --baseURL "${{ steps.pages.outputs.base_url }}/"
+          # baseURL from website/hugo.toml (https): Pages reports http:// until "Enforce HTTPS" is on,
+          # and a reference with http:// URLs is refused by app stores (sloppack).
+          hugo --source website --minify
       - uses: actions/upload-pages-artifact@v3
         with: {path: website/public}
       - id: deploy
