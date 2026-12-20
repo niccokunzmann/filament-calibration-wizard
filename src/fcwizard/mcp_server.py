@@ -181,6 +181,11 @@ def _stl_summary(data: bytes) -> dict:
 def _job_view(j: dict) -> dict:
     keep = ("id", "step", "status", "error", "params", "levels", "estimate", "gcode_name", "files", "prefill")
     out = {k: j.get(k) for k in keep if j.get(k) is not None}
+    if j.get("status") == "done" and "current" in j:
+        # only a G-code sliced from the model the app shows now can be printed or saved
+        out["prints_current_model"] = bool(j["current"])
+        if not j["current"]:
+            out["note"] = "made from an older model or other settings: make_test_print again before printing"
     a = j.get("audit") or {}
     if a:
         out["safety_check"] = {"ok": a.get("ok"), "errors": a.get("errors", [])[:10], "warnings": a.get("warnings", [])[:10]}
@@ -322,7 +327,8 @@ def t_preview(api, a):
 
 @tool(
     "make_test_print",
-    "Make the test print of a step: 3D model, slicing for the filament's printer, and the G-code safety check. Returns a job; use wait_for_job. The person downloads or prints it in the app.",
+    "Make the test print of a step: 3D model, slicing for the filament's printer, and the G-code safety check. Returns a job; use wait_for_job. The person downloads or prints it in the app."
+    " Ask the person which filament is loaded first and use that filament's calibration (project_id).",
     _obj({"project_id": S_PID, "step_id": S_SID, "params": S_PARAMS}, ["project_id", "step_id"]),
     read_only=False,
 )

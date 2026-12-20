@@ -8,6 +8,8 @@ set -eu
 APP_ID=${1:-io.github.niccokunzmann.FilamentCalibrationWizard}
 HERE=$(cd "$(dirname "$0")" && pwd)
 flatpak run --filesystem="$HERE":ro --command=sh "$APP_ID" -c '
+  # its own data folder: the test must never add calibrations or filaments to yours
+  FCW_DATA=$(mktemp -d); export FCW_DATA
   OUT=$(mktemp)
   filament-calibration-wizard --server-only > "$OUT" 2>&1 &
   for _ in $(seq 1 120); do grep -q "^http" "$OUT" && break; sleep 0.5; done
