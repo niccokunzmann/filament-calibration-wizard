@@ -467,7 +467,10 @@ function printIt(jid, j) {
   const sd = `<ol class="how"><li><a href="/api/jobs/${jid}/files/${encodeURIComponent(gname)}">Download the G-code</a> (${esc(gname)}).</li>
       <li>Copy it to the <b>top level</b> of the SD card (the printer does not look into folders).</li>
       <li>Put the card in the printer, choose the file on its screen and start.</li>
-      <li>When it is done, continue with <b>2. What you see</b> below.</li></ol>`;
+      <li>When it is done, continue with <b>2. What you see</b> below.</li></ol>
+    ${j.estimate ? `<form id="logsd" class="row logsd"><span>Printed it from the SD card?</span>
+      <label><input name="percent" value="100" inputmode="decimal" size="4"> % of it printed</label>
+      <button class="secondary">Log the filament</button><span id="logsdmsg" class="muted"></span></form>` : ""}`;
   box.innerHTML = `<h2>Print it</h2>
     <div class="tabs"><button type="button" data-t="sd" class="tab on">SD card</button>
       ${USBINFO.enabled ? '<button type="button" data-t="usb" class="tab">USB</button>' : ""}</div>
@@ -476,6 +479,14 @@ function printIt(jid, j) {
     box.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
     box.querySelectorAll("[data-p]").forEach((p) => p.hidden = p.dataset.p !== t.dataset.t);
   });
+  const lf = box.querySelector("#logsd");
+  if (lf) lf.onsubmit = async (ev) => {
+    ev.preventDefault();
+    try {
+      const e = await api(`/jobs/${jid}/printed`, {method: "POST", body: JSON.stringify({percent: Number(lf.percent.value)})});
+      box.querySelector("#logsdmsg").textContent = `Logged: ${e.grams} g.`;
+    } catch (err) { box.querySelector("#logsdmsg").textContent = err.message; }
+  };
   const usbBox = box.querySelector('[data-p="usb"]');
   const draw = (info) => {
     if (!usbBox.isConnected) return document.removeEventListener("usb", onUsb);
@@ -585,18 +596,7 @@ async function watchJob(jid, done) {
         ${files.stl ? `<a class="button secondary" href="/api/jobs/${jid}/files/${encodeURIComponent(files.stl)}">Download STL</a>` : ""}</p>
       ${j.levels ? `<p class="muted">Levels from the bottom: ${j.levels.map(esc).join(", ")}</p>` : ""}
       ${files.gcode ? '<div id="printit" class="printit"></div>' : ""}
-      ${files.gcode && j.estimate ? `<form id="logsd" class="row logsd"><span>Printed it from the SD card?</span>
-        <label><input name="percent" value="100" inputmode="decimal" size="4"> % of it printed</label>
-        <button class="secondary">Log the filament</button><span id="logsdmsg" class="muted"></span></form>` : ""}
 `;
-    const lf = document.getElementById("logsd");
-    if (lf) lf.onsubmit = async (ev) => {
-      ev.preventDefault();
-      try {
-        const e = await api(`/jobs/${jid}/printed`, {method: "POST", body: JSON.stringify({percent: Number(lf.percent.value)})});
-        document.getElementById("logsdmsg").textContent = `Logged: ${e.grams} g.`;
-      } catch (err) { document.getElementById("logsdmsg").textContent = err.message; }
-    };
     if (files.gcode) printIt(jid, j);
     applyPrefill((j.prefill || {})[CURRENT_STEP]);
     if (done) done();
