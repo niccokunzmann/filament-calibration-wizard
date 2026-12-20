@@ -411,12 +411,11 @@ async function printerDialog() {
         <details><summary>Printer messages</summary><pre>${esc((s.log || []).join("\n"))}</pre></details>`
       : ports.length ? `<p class="bad">Connecting can restart the printer. Do not connect while it prints from the SD card.</p>
         <label>Port</label><select id="port">${ports.map((p) => `<option value="${esc(p.device)}">${esc(p.device)} ${esc(p.description)}${p.access === false ? " (no permission)" : ""}</option>`).join("")}</select>
-        <div id="perm"></div>
-        <p class="row"><button type="button" id="conn">Connect</button></p>`
+        <div id="perm"></div>`
       : `<p>No printer found. Plug in the printer's USB cable${navigator.userAgent.includes("Linux") ? ". On Qubes, attach the USB device to this qube" : ""}.
          On Linux your user also needs access to serial ports (group <code>dialout</code>); the app shows how when it finds the printer.</p>`}
     <p id="perr" class="bad"></p>
-    <div class="row end"><button value="close" class="secondary">Close</button></div></form>`;
+    <div class="row end">${!s.connected && ports.length ? '<button type="button" id="conn">Connect</button>' : ""}<button value="close" class="secondary">Close</button></div></form>`;
   document.body.append(d);
   d.addEventListener("close", () => d.remove());
   const err = (e) => { d.querySelector("#perr").textContent = e.message; };
