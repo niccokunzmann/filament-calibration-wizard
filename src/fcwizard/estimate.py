@@ -48,6 +48,35 @@ def from_gcode(path: Path, material: str | None = "PLA", diameter: float = 1.75)
     }
 
 
+HEAT_SAMPLES = 3  # USB prints with a measured heating time needed before it counts in estimates
+
+
+def heating_minutes(printer_id: str | None) -> float | None:
+    """Average time the printer spent heating (bed and nozzle waits) at the start of a USB print,
+    from the filament log; None until HEAT_SAMPLES prints on this printer have measured it.
+    The slicer's time does not include these waits."""
+    if not printer_id:
+        return None
+    from . import usage
+
+    xs = [
+        float(e["heating_s"])
+        for e in usage.entries()
+        if e.get("how") == "usb" and e.get("printer") == printer_id and e.get("heating_s") is not None
+    ]
+    if len(xs) < HEAT_SAMPLES:
+        return None
+    return sum(xs) / len(xs) / 60
+
+
+def with_heating(e: dict | None, heat: float | None) -> dict | None:
+    """The estimate plus the average heating time: minutes is the whole time, print_minutes the slicer's."""
+    if not e or heat is None or e.get("minutes") is None:
+        return e
+    h = round(heat)
+    return e | {"print_minutes": e["minutes"], "heating_minutes": h, "minutes": e["minutes"] + h}
+
+
 def text(e: dict | None) -> str:
     if not e:
         return ""
@@ -55,6 +84,8 @@ def text(e: dict | None) -> str:
     if e.get("minutes") is not None:
         h, m = divmod(e["minutes"], 60)
         parts.append("%d h %02d min" % (h, m) if h else "%d min" % m)
+        if e.get("heating_minutes"):
+            parts[-1] += " (incl. %d min heating)" % e["heating_minutes"]
     if e.get("grams") is not None:
         parts.append("%g g" % round(e["grams"]))
     return " · ".join(parts)

@@ -95,3 +95,21 @@ def test_log_other_print(tmp_path):
     e = c.post("/api/usage", json=body | {"metres": 10, "minutes": 95}).json()
     assert e["project"] == p["id"] and e["name"] == "Phone holder" and round(e["grams"]) == 30
     assert c.get("/api/usage?project=%s" % p["id"]).json()["summary"]["total"]["prints"] == 1
+
+
+def test_estimates_add_the_average_heating_time_after_three_usb_prints(tmp_path, monkeypatch):
+    monkeypatch.setenv("FCW_DATA", str(tmp_path))
+    from fcwizard import estimate, usage
+
+    e = {"minutes": 15, "grams": 2.2}
+    assert estimate.heating_minutes("anycubic-vyper") is None
+    for s in (300, 360):
+        usage.add({"how": "usb", "printer": "anycubic-vyper", "heating_s": s, "result": "done"})
+    usage.add({"how": "usb", "printer": "other", "heating_s": 9999, "result": "done"})
+    assert estimate.with_heating(e, estimate.heating_minutes("anycubic-vyper")) == e  # only 2 so far
+    usage.add({"how": "usb", "printer": "anycubic-vyper", "heating_s": 420, "result": "done"})
+    h = estimate.heating_minutes("anycubic-vyper")
+    assert h == 6.0
+    out = estimate.with_heating(e, h)
+    assert out["minutes"] == 21 and out["print_minutes"] == 15 and out["heating_minutes"] == 6
+    assert "incl. 6 min heating" in estimate.text(out)

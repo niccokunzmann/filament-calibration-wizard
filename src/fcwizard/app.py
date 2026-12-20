@@ -19,7 +19,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, botprotect, printers, runner, slicer_guide, store, usage, usb
+from . import __version__, botprotect, estimate, printers, runner, slicer_guide, store, usage, usb
 from . import steps as S
 
 STATIC = Path(__file__).parent / "static"
@@ -80,6 +80,7 @@ def _view(project: dict) -> dict:
     out["start_sources"] = ctx["start_sources"]
     out["my_printer"] = _named("my-printers", project.get("printer_id"))
     out["filament"] = _named("filaments", project.get("filament_id"))
+    heat = estimate.heating_minutes(pr.id)
     out["step_list"] = [
         {
             "id": s.id,
@@ -88,7 +89,7 @@ def _view(project: dict) -> dict:
             "optional": s.optional,
             "extra": s.extra,
             "gains": S.TUNES[s.id].gains if s.id in S.TUNES else [],
-            "estimate": S.ESTIMATES.get(pr.id, {}).get(s.id),
+            "estimate": estimate.with_heating(S.ESTIMATES.get(pr.id, {}).get(s.id), heat),
             "scope": SCOPE_LABEL[S.scope(s.id)],
             "status": (recs.get(s.id) or {}).get("status", "todo"),
         }
@@ -673,6 +674,7 @@ def _log_usb(base: dict, j: dict) -> dict:
     b = dict(base)
     b.pop("estimate")
     diameter, material = b.pop("diameter"), b.pop("material")
+    est = base.get("estimate") or {}
     mm = float(j.get("filament_mm") or 0)
     result = j.get("result") or "ended"
     return usage.add(
@@ -685,6 +687,8 @@ def _log_usb(base: dict, j: dict) -> dict:
             "metres": mm / 1000,
             "grams": usage.grams(mm, material, diameter),
             "minutes": ((j.get("ended") or time.time()) - j.get("started", time.time())) / 60,
+            **({"heating_s": j["heating_s"]} if j.get("heating_s") is not None else {}),
+            **({"estimated_minutes": est.get("print_minutes", est.get("minutes"))} if est.get("minutes") is not None else {}),
             "source": "the filament sent to the printer over USB",
         }
     )

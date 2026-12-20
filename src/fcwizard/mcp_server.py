@@ -516,7 +516,9 @@ def t_save_job(api, a):
     "filament_usage",
     "The filament usage log: every logged print (newest first) with grams, metres and minutes, and totals overall,"
     " per filament and per calibration. USB prints are logged by themselves when they end; SD card prints when"
-    " the person logs them. Give project_id for one calibration only.",
+    " the person logs them. USB entries also have heating_s (measured time waiting for bed and nozzle) and"
+    " estimated_minutes (the slicer's time, which leaves heating out); once 3 USB prints on a printer have"
+    " heating_s, every estimate adds their average (heating_minutes). Give project_id for one calibration only.",
     _obj({"project_id": S_PID}),
 )
 def t_usage(api, a):

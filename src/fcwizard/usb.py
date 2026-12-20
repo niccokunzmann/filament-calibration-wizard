@@ -283,6 +283,7 @@ class Printer:
             "z": None,
             "now": "",
             "result": "",
+            "heating_s": 0.0,  # time spent waiting for the bed and nozzle (M190/M109): the slicer's time leaves it out
         }
         self.state = "printing"
         threading.Thread(target=self._stream, args=(lines,), daemon=True).start()
@@ -298,7 +299,10 @@ class Printer:
                     result = "stopped"
                     self._safe_stop()
                     break
+                t0 = time.time()
                 self.send(cmd, timeout=120)
+                if re.match(r"M(109|190|116)\b", cmd):
+                    j["heating_s"] = round(j["heating_s"] + time.time() - t0, 1)
                 j["done"] = i + 1
                 j["percent"] = round(100.0 * (i + 1) / len(lines), 1)
                 m = re.search(r"\bZ(-?[\d.]+)", cmd) if cmd.startswith(("G0", "G1")) else None

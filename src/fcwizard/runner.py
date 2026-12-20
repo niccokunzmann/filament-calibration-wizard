@@ -679,6 +679,7 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
         est = estimate.from_gcode(gpath, ctx["project"].get("type"), float(ctx["settings"].get("filament_diameter") or 1.75))
     except (OSError, ValueError):
         est = None
+    est = estimate.with_heating(est, estimate.heating_minutes(pr.id))  # the slicer leaves out heating
     _update(jid, estimate=est)
     opts = dict(step.audit)
     longest = max([float(params.get(k, 0)) for k in ("end_retraction", "retraction_length")] + [0])

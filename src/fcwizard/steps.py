@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 
 import gcode_lib as gl
 
+from . import estimate as _estimate
+
 
 @dataclass
 class Param:
@@ -259,7 +261,10 @@ class Step:
             "why": self.why,
             "how": self.how,
             "tunes": TUNES[self.id].public() if self.id in TUNES else None,
-            "estimate": ESTIMATES.get(getattr(ctx.get("printer"), "id", ""), {}).get(self.id),
+            "estimate": _estimate.with_heating(
+                ESTIMATES.get(getattr(ctx.get("printer"), "id", ""), {}).get(self.id),
+                _estimate.heating_minutes(getattr(ctx.get("printer"), "id", "")),
+            ),
             "tool": self.tool,
             "own": self.own,
             "parts": [{"id": p, "title": BY_ID[p].title} for p in self.parts],
