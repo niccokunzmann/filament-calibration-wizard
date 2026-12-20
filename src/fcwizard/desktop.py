@@ -118,6 +118,9 @@ def already_open() -> bool:
     return False
 
 
+RESTART = [False]
+
+
 def run_window(url: str) -> int:
     import gi
 
@@ -229,7 +232,19 @@ def run_window(url: str) -> int:
             return out
 
         webapp.UI_STATE = view_state  # agents (MCP) may see what the person sees
-        view.load_uri(url)
+
+        def quit_app(restart=False):
+            RESTART[0] = restart
+            GLib.idle_add(lambda: (application.quit(), False)[-1])
+
+        webapp.UI_QUIT = quit_app  # agents (MCP) may close or restart the app (app.py refuses during a USB print)
+        start = url
+        if os.environ.pop("FCW_OPEN_LAST", ""):  # after a restart: the page that was open
+            try:
+                start = url.rstrip("/") + "/" + webapp.ui_last()["route"]
+            except Exception:  # noqa: BLE001 - the start page then
+                pass
+        view.load_uri(start)
         win.present()
 
     app.exit_code = 0
@@ -255,7 +270,24 @@ def main() -> int:
     if server_only:  # keep serving, print the address
         print(url, flush=True)
         threading.Event().wait()
-    return run_window(url)
+    rc = run_window(url)
+    if RESTART[0]:
+        restart()
+    return rc
+
+
+def restart() -> None:
+    """Start the app again in this process (keeps its groups, e.g. dialout for USB), on the page that was open."""
+    from . import app as webapp
+
+    if webapp.USB.p is not None:
+        webapp.USB.p.close()
+    os.environ["FCW_OPEN_LAST"] = "1"
+    sys.stdout.flush()
+    exe = sys.argv[0]
+    if os.path.isfile(exe) and os.access(exe, os.X_OK):
+        os.execv(exe, [exe] + [x for x in sys.argv[1:]])
+    os.execv(sys.executable, [sys.executable, "-m", "fcwizard.desktop"] + sys.argv[1:])
 
 
 if __name__ == "__main__":

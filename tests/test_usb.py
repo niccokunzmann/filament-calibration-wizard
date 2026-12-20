@@ -93,3 +93,68 @@ def test_port_access(tmp_path):
     if os.getuid() != 0:
         a = usb.port_access(str(dev))
         assert a["access"] is False and a["group"]
+
+
+PRINT_STEPS = [s.id for s in __import__("fcwizard.steps", fromlist=["S"]).STEPS if s.kind == "print"]
+
+
+@pytest.mark.parametrize("sid", PRINT_STEPS)
+def test_every_test_print_can_be_printed_over_usb(sid, tmp_path, monkeypatch):
+    """Each test print (and every one added later) goes through the app's USB print: current G-code,
+    sent to the printer, progress to the end, filament logged for its calibration."""
+    import json as _json
+
+    monkeypatch.setenv("FCW_DATA", str(tmp_path))
+    monkeypatch.setenv("FCW_USB", "1")
+    from fastapi.testclient import TestClient
+
+    from fcwizard import app as A
+    from fcwizard import runner
+
+    c = TestClient(A.app)
+    p = c.post("/api/projects", json={"name": "USB " + sid, "type": "PLA", "printer": "anycubic-vyper"}).json()
+    st = runner.S.BY_ID[sid]
+    proj = runner.store.get(p["id"])
+    ctx = runner.context(proj, PR)
+    params = runner.clean_params(st, {}, ctx)
+    jid = ("%032x" % abs(hash(sid)))[:32]
+    d = runner.job_dir(jid)
+    d.mkdir(parents=True)
+    name = "%s-anycubic-vyper.gcode" % sid
+    (d / name).write_text(
+        ";FLAVOR:Marlin\nG28\nM140 S60\nM104 S210\nM190 S60\nM109 S210\nG1 Z0.2 F600\n"
+        + "G1 X10 Y10 E0.1\nG1 Z0.4\n" * 30
+        + "M104 S0\n"
+    )
+    job = {
+        "id": jid,
+        "project": p["id"],
+        "step": sid,
+        "printer": "anycubic-vyper",
+        "params": params,
+        "status": "done",
+        "files": {"gcode": name},
+        "gcode_name": name,
+        "audit": {"ok": True},
+        "estimate": {"minutes": 10, "grams": 2.0, "metres": 0.7},
+        "model_key": runner.model_key(proj, PR, st, params),
+    }
+    (d / "job.json").write_text(_json.dumps(job))
+    assert c.get("/api/jobs/%s" % jid).json()["current"] is True, "the app would not offer USB printing"
+    fake = FakeMarlin()
+    A.USB.connect("fake", PR, transport=fake)
+    try:
+        r = c.post("/api/usb/print", json={"job": jid})
+        assert r.status_code == 200, r.text
+        out = wait_result(A.USB.need())
+        assert out["result"] == "done" and out["percent"] == 100.0
+        assert "G1 X10 Y10 E0.1" in fake.received
+        for _ in range(50):
+            log = c.get("/api/usage").json()
+            if log.get("entries"):
+                break
+            time.sleep(0.05)
+        e = log["entries"][0]
+        assert e["how"] == "usb" and e["project"] == p["id"] and e["result"] == "done"
+    finally:
+        A.USB.p.close()

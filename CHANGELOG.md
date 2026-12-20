@@ -42,6 +42,10 @@
   another model (an older version of the app or other settings) is not printed or downloaded until it is
   generated again; the page says whether the G-code prints the model shown.
 - Overhang test rebuilt bottom-up: each slab grows from the base and leans out at its angle from straight up (0° vertical, 90° flat); the angle is on the base in front of it. (Before, the slabs hung down from the top of a wall and started in the air.)
+- Every test page shows "Print it" with the SD card and USB tabs; without a current G-code they offer "Generate the G-code" instead of hiding.
+- AI agents can close or restart the app (MCP close_app, restart_app), never while a USB print runs or is paused; a restart opens the page that was open and keeps USB access.
+- `make open`: the installed app with USB access (dialout) even before a new login.
+- Tests: every test print is printed over USB against a pretend printer (also every test added later), and the overhang and fan test models are checked on the generated STL.
 - Fan speed test: each level has a small overhang at the steepest angle the overhang test found clean (45° until then); do the overhang test first.
 - Overhang test: new Fan setting, 100 % by default or the fan speed test's result.
 - The app remembers the last open page across restarts; agents can open it again (MCP open_page last=true).

@@ -461,6 +461,30 @@ def t_open(api, a):
 
 
 @tool(
+    "close_app",
+    "Close the app window. Refused while a USB print runs or is paused (closing would stop it): check printer_status"
+    " first and tell the person. Ask the person before closing: they may be typing in it.",
+    _obj({}),
+    desktop=True,
+)
+def t_close(api, a):
+    return api.call("POST", "/api/app/close")
+
+
+@tool(
+    "restart_app",
+    "Restart the app (for example after a new version was installed): it opens again on the page that was open,"
+    " with the same access to the printer's USB port; a USB connection must be made again (printer_connect, after"
+    " asking). Refused while a USB print runs or is paused. This connection to the app ends: call a tool again after"
+    " a few seconds.",
+    _obj({}),
+    desktop=True,
+)
+def t_restart(api, a):
+    return api.call("POST", "/api/app/restart")
+
+
+@tool(
     "setting_guide",
     "How to put a setting that was found into Cura, PrusaSlicer, OrcaSlicer, the printer or the person's own models:"
     " menu path, the setting's name there and the value to enter (converted to that program's units).",

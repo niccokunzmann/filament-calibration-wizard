@@ -11,6 +11,7 @@ import datetime
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -408,6 +409,29 @@ def ui_last():
 
 
 UI_STATE = None  # set by desktop.py: what the window shows (route, title, and a PNG of it)
+UI_QUIT = None  # set by desktop.py: close the app window (restart=True: start it again, same page)
+
+
+def _usb_busy() -> str:
+    """Why the app must stay open: a USB print is running or paused (closing would stop it mid-print)."""
+    p = USB.p
+    if p is not None and p.alive and p.state in ("printing", "paused"):
+        return "a USB print is %s (%s): closing the app would stop it" % (p.state, (p.job or {}).get("name", ""))
+    return ""
+
+
+@app.post("/api/app/{what}")
+def app_quit(what: str):
+    """Close or restart the desktop app (agents too), never while a USB print runs."""
+    if what not in ("close", "restart"):
+        raise HTTPException(404, "close or restart")
+    if UI_QUIT is None:
+        raise HTTPException(409, "the app window is not open")
+    busy = _usb_busy()
+    if busy:
+        raise HTTPException(409, busy)
+    threading.Timer(0.5, UI_QUIT, kwargs={"restart": what == "restart"}).start()  # after this answer is sent
+    return {"ok": True, "app": "restarting" if what == "restart" else "closing"}
 
 
 def _ui_state(with_picture: bool) -> dict:

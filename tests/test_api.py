@@ -196,3 +196,34 @@ def test_the_last_open_page_is_kept_for_after_a_restart(tmp_path):
     assert c.put("/api/ui/last", json={"route": "javascript:alert(1)"}).status_code == 400
     c2 = client(tmp_path)  # a new app on the same data
     assert c2.get("/api/ui/last").json()["route"] == "#/f/black/volumetric_flow"
+
+
+def test_agents_can_close_or_restart_the_app_but_not_during_a_usb_print(tmp_path, monkeypatch):
+    monkeypatch.setenv("FCW_DATA", str(tmp_path))
+    from fastapi.testclient import TestClient
+
+    from fcwizard import app as A
+
+    c = TestClient(A.app)
+    monkeypatch.setattr(A, "UI_QUIT", None)
+    assert c.post("/api/app/close").status_code == 409  # no window
+    calls = []
+    monkeypatch.setattr(A, "UI_QUIT", lambda restart=False: calls.append(restart))
+
+    class Busy:
+        alive, state, job = True, "printing", {"name": "overhang"}
+
+    monkeypatch.setattr(A.USB, "p", Busy())
+    r = c.post("/api/app/restart")
+    assert r.status_code == 409 and "USB print" in r.json()["detail"]
+    Busy.state = "paused"
+    assert c.post("/api/app/close").status_code == 409
+    Busy.state = "idle"
+    assert c.post("/api/app/restart").json()["app"] == "restarting"
+    assert c.post("/api/app/close").json()["app"] == "closing"
+    assert c.post("/api/app/shell").status_code == 404
+    import time as _t
+
+    _t.sleep(0.8)
+    assert calls == [True, False]
+    monkeypatch.setattr(A.USB, "p", None)

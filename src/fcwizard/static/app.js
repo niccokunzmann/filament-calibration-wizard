@@ -376,6 +376,10 @@ async function stepPage(pid, sid) {
       } catch (e) { btn.disabled = false; document.getElementById("job").innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
     };
     if (lastJob) watchJob(lastJob.id);
+    else {
+      document.getElementById("job").innerHTML = '<div id="printit" class="printit"></div>';
+      printPending("Make the G-code from the model shown above first.");
+    }
   }
   if (document.getElementById("res")) document.getElementById("res").onsubmit = async (ev) => {
     ev.preventDefault();
@@ -526,6 +530,23 @@ function permissionHelp(p) {
       once in the qube that has the printer attached, then restart the qube:</p>${copy(qubes)}</details>
     <details><summary>Do I need this?</summary><p>Printing from the SD card needs none of this.
       USB is only for printing directly from this app and for sending the E-steps.</p></details></div>`;
+}
+
+// "Print it" before there is a current G-code: the same SD card / USB tabs, each with the way to make it.
+function printPending(why) {
+  const box = document.getElementById("printit");
+  if (!box) return;
+  const gen = `<p>${esc(why)}</p><p><button type="button" class="genhere">Generate the G-code</button></p>`;
+  box.innerHTML = `<h2>Print it</h2>
+    <div class="tabs"><button type="button" data-t="sd" class="tab on">SD card</button>
+      ${USBINFO.enabled ? '<button type="button" data-t="usb" class="tab">USB</button>' : ""}</div>
+    <div data-p="sd">${gen}<p class="muted">Then download it, copy it to the top level of the SD card and start it on the printer.</p></div>
+    <div data-p="usb" hidden>${gen}<p class="muted">Then send it to the printer over USB from here, with progress, Pause and Stop.</p></div>`;
+  box.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+    box.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+    box.querySelectorAll("[data-p]").forEach((p) => p.hidden = p.dataset.p !== t.dataset.t);
+  });
+  box.querySelectorAll(".genhere").forEach((b) => b.onclick = () => document.getElementById("gen").requestSubmit());
 }
 
 function printIt(jid, j) {
@@ -679,9 +700,10 @@ async function watchJob(jid, done) {
       <p class="row">${files.gcode && !stale ? `<a class="button needs-shown" href="/api/jobs/${jid}/files/${encodeURIComponent(files.gcode)}">Download G-code</a>` : ""}
         ${files.stl ? `<a class="button secondary" href="/api/jobs/${jid}/files/${encodeURIComponent(files.stl)}">Download STL</a>` : ""}</p>
       ${j.levels ? `<p class="muted">Levels from the bottom: ${j.levels.map(esc).join(", ")}</p>` : ""}
-      ${files.gcode && !stale ? '<div id="printit" class="printit needs-shown"></div>' : ""}
+      <div id="printit" class="printit${files.gcode && !stale ? " needs-shown" : ""}"></div>
 `;
     if (files.gcode && !stale) printIt(jid, j);
+    else printPending(stale ? "This G-code is from an older 3D model, so it is not printed." : "There is no G-code to print yet.");
     markJobModel();
     applyPrefill((j.prefill || {})[CURRENT_STEP]);
     if (done) done();
