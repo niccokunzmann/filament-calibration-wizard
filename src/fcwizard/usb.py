@@ -289,12 +289,13 @@ class Printer:
 
     def _stream(self, lines: list[str]) -> None:
         j = self.job
+        result = "done"
         try:
             for i, cmd in enumerate(lines):
                 while self._pause.is_set() and not self._stop.is_set():
                     time.sleep(0.2)
                 if self._stop.is_set():
-                    j["result"] = "stopped"
+                    result = "stopped"
                     self._safe_stop()
                     break
                 self.send(cmd, timeout=120)
@@ -309,13 +310,12 @@ class Printer:
                     j["now"] = "nozzle %s °C" % cmd.split("S")[1].split()[0]
                 elif cmd.startswith("M106 S"):
                     j["now"] = "fan %d %%" % round(float(cmd.split("S")[1].split()[0]) / 2.55)
-            else:
-                j["result"] = "done"
         except UsbError as e:
-            j["result"] = "failed: %s" % e
+            result = "failed: %s" % e
         j["ended"] = time.time()
         j["filament_mm"] = round(self._extruded[j["done"] - 1], 1) if j["done"] else 0.0
         self.state = "idle" if self.alive else self.state
+        j["result"] = result  # last: whoever sees a result also sees the printer idle again
         if self._on_end is not None:
             try:
                 self._on_end(dict(j))
