@@ -654,6 +654,7 @@ def usb_print(body: dict = Body(...)):
             raise usb.UsbError("this G-code is for the %s" % job["printer"])
         base = _usage_base(job)
         p.print_file(runner.job_dir(job["id"]) / name, job["gcode_name"], job.get("levels"), on_end=lambda j: _log_usb(base, j))
+        p.job.update(project=job.get("project"), step=job.get("step"))  # the app links back to the step page
     except usb.UsbError as e:
         raise HTTPException(400, str(e)) from None
     return USB.status()

@@ -14,6 +14,8 @@
 - The printer chip says when a printer is found (and whether it needs permission), and an open printer dialog
   shows a printer as soon as it is plugged in.
 - Licenses longer than three lines are folded: the first line, the full text on a click.
+- While a USB print runs, the printer chip (top right) opens its progress with Pause, Stop and "Open its step",
+  from any page; Disconnect is hidden until the print ends.
 - Filament log: every test print printed over USB is logged when it ends, with the filament actually sent
   (a stopped print counts what was printed). A print from the SD card is logged with "Log the filament" under
   its G-code. Each calibration shows what it used; AI agents read the log (filament_usage) and can log an

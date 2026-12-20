@@ -329,10 +329,16 @@ async function printerDialog() {
   const ports = info.ports || [];
   d.innerHTML = `<form method="dialog"><h2>Printer on USB</h2>
     ${s.connected ? `<p>Connected: <b>${esc(s.name)}</b><br><small class="muted">${esc(s.firmware)}</small></p>
-        <p class="row"><button type="button" data-a="home" class="secondary">Home</button>
+        ${s.job && !s.job.result ? `<div class="card"><p><b>${s.state === "paused" ? "Paused" : "Printing"}:</b> ${esc(s.job.label)}</p>
+          <div class="progress"><div style="width:${s.job.percent}%"></div></div>
+          <p>${s.job.percent} % · ${Math.floor(s.job.elapsed_s / 60)} min · height ${s.job.z ?? "–"} mm</p>
+          <p class="row">${s.job.project && s.job.step ? `<a class="button" href="#/f/${esc(s.job.project)}/${esc(s.job.step)}" id="tojob">Open its step</a>` : ""}
+            ${s.state === "paused" ? '<button type="button" data-c="resume">Resume</button>' : '<button type="button" data-c="pause" class="secondary">Pause</button>'}
+            <button type="button" data-c="stop" class="danger">Stop</button></p></div>`
+        : `<p class="row"><button type="button" data-a="home" class="secondary">Home</button>
           <button type="button" data-a="cooldown" class="secondary">Cool down</button>
           <button type="button" data-a="motors_off" class="secondary">Motors off</button>
-          <button type="button" id="disc" class="danger">Disconnect</button></p>
+          <button type="button" id="disc" class="danger">Disconnect</button></p>`}
         <details><summary>Printer messages</summary><pre>${esc((s.log || []).join("\n"))}</pre></details>`
       : ports.length ? `<p class="bad">Connecting can restart the printer. Do not connect while it prints from the SD card.</p>
         <label>Port</label><select id="port">${ports.map((p) => `<option value="${esc(p.device)}">${esc(p.device)} ${esc(p.description)}${p.access === false ? " (no permission)" : ""}</option>`).join("")}</select>
@@ -361,6 +367,11 @@ async function printerDialog() {
     try { await usbPost("connect", {device: d.querySelector("#port").value, printer: CURRENT_PRINTER}); d.close(); } catch (e) { err(e); }
   });
   d.querySelector("#disc")?.addEventListener("click", async () => { try { await usbPost("disconnect"); d.close(); } catch (e) { err(e); } });
+  d.querySelector("#tojob")?.addEventListener("click", () => d.close());
+  d.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", async () => {
+    if (b.dataset.c === "stop" && !(await ask("Stop the print? The printer cools down and the part stays on the bed.", {ok: "Stop", danger: true}))) return;
+    try { await usbPost(b.dataset.c); d.close(); } catch (e) { err(e); }
+  }));
   d.querySelectorAll("[data-a]").forEach((b) => b.addEventListener("click", async () => {
     try { await usbPost("action", {name: b.dataset.a}); } catch (e) { err(e); }
   }));
