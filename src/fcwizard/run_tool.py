@@ -236,6 +236,147 @@ def _simple_flow_vase() -> None:
     fm._make_serpentine = make
 
 
+# Every test print has the value of each level or part on it (engraved into walls, raised on flat tops).
+LB_DIGIT = 2.8
+LB_RAISE = 0.4  # raised text on a flat top: two 0.2 mm layers
+
+
+def _engrave_front(cq, body, text: str, x: float, y_face: float, z: float, size: float = LB_DIGIT):
+    """Cut text into a face that looks towards -Y (y_face is where the face is)."""
+    t = (
+        cq.Workplane("XZ")
+        .text(text, fontsize=size, distance=ENGRAVE + 1.0, halign="center", valign="center")
+        .translate((x, y_face + ENGRAVE, z))
+    )
+    return body.cut(t)
+
+
+def _raised_top(cq, text: str, x: float, y: float, z: float, size: float = LB_DIGIT):
+    """Text standing LB_RAISE on a flat top at height z, readable from the front (-Y)."""
+    return (
+        cq.Workplane("XY")
+        .text(text, fontsize=size, distance=LB_RAISE + 0.2, halign="center", valign="center")
+        .translate((x, y, z - 0.2))
+    )
+
+
+def _engrave_round(cq, body, text: str, r: float, z: float, cx: float = 0.0, cy: float = 0.0):
+    """Cut text into the -Y side of a round column of radius r around (cx, cy)."""
+    pitch = math.degrees(FL_PITCH / r)
+    for k, ch in enumerate(text):
+        theta = -90.0 + (k - (len(text) - 1) / 2) * pitch
+        t = math.radians(theta)
+        digit = (
+            cq.Workplane("XZ")
+            .text(ch, fontsize=LB_DIGIT, distance=ENGRAVE + 1.0, halign="center", valign="center")
+            .translate((0, ENGRAVE, z))
+            .rotate((0, 0, 0), (0, 0, 1), theta + 90.0)
+            .translate((cx + r * math.cos(t), cy + r * math.sin(t), 0))
+        )
+        body = body.cut(digit)
+    return body
+
+
+# Cooling: a thin round column with the fan % of each level engraved, on a foot just wider than the column.
+CO_D = 15.0
+
+
+def _labelled_cooling() -> None:
+    cm = importlib.import_module("filament_calibrator.cooling_model")
+
+    def make(config):
+        cq = cm.cq
+        r, h, b = CO_D / 2, config.level_height, config.base_height
+        start, step = _arg("--start-fan", 0.0), _arg("--fan-step", 10.0)
+        body = cq.Workplane("XY").circle(r).extrude(config.num_levels * h).translate((0, 0, b))
+        for i in range(config.num_levels):
+            body = _engrave_round(cq, body, _label(start + i * step), r, b + i * h + h / 2)
+        return cq.Workplane("XY").circle(r + 2.0).extrude(b).union(body)
+
+    cm._make_cooling_tower = make
+
+
+# Linear advance tower: a smaller hollow box (the corners are what you judge) with each K value engraved on
+# the front face; walls of two lines so the engraving does not go through.
+PA_SIDE = 40.0
+PA_WALL = 1.0
+
+
+def _labelled_pa_tower() -> None:
+    pm = importlib.import_module("filament_calibrator.pa_model")
+
+    def make(config, height):
+        cq = pm.cq
+        s, h = PA_SIDE, config.level_height
+        start, step = _arg("--start-pa", 0.0), _arg("--pa-step", 0.005)
+        body = (
+            cq.Workplane("XY")
+            .rect(s, s)
+            .extrude(height)
+            .cut(cq.Workplane("XY").rect(s - 2 * PA_WALL, s - 2 * PA_WALL).extrude(height))
+        )
+        for i in range(config.num_levels):
+            body = _engrave_front(cq, body, _label(start + i * step), 0.0, -s / 2, i * h + h / 2, size=min(LB_DIGIT, h - 0.4))
+        return body
+
+    pm._make_hollow_tower = make
+
+
+def _labelled_overhang() -> None:
+    om = importlib.import_module("filament_calibrator.overhang_model")
+    orig = om._make_overhang_test
+
+    def make(config):
+        cq = om.cq
+        body = orig(config)
+        tw, td = om.total_width(config), om.total_depth(config)
+        x0, stepx = -tw / 2 + config.surface_width / 2, config.surface_width + config.surface_spacing
+        for i, angle in enumerate(config.angles):  # on the back of the wall, under each surface
+            body = _engrave_front(cq, body, _label(angle), x0 + i * stepx, -td / 2, config.base_height + 3.0)
+        return body
+
+    om._make_overhang_test = make
+
+
+def _labelled_bridges() -> None:
+    bm = importlib.import_module("filament_calibrator.bridge_model")
+    orig = bm._make_bridge_test
+
+    def make(config):
+        cq = bm.cq
+        body = orig(config)
+        front = -(config.pillar_depth / 2 + config.base_margin)
+        x = -bm._total_pairs_width(config) / 2
+        for span in config.spans:  # a small tab in front of each pair with its span on it
+            pw = bm._pair_width(config, span)
+            cx = x + pw / 2
+            tab = cq.Workplane("XY").center(cx, front - 2.2).rect(min(pw, 9.0), 4.6).extrude(config.base_height)
+            body = body.union(tab).union(_raised_top(cq, _label(span), cx, front - 2.2, config.base_height))
+            x += pw + config.pillar_width
+        return body
+
+    bm._make_bridge_test = make
+
+
+def _labelled_tolerance() -> None:
+    tm = importlib.import_module("filament_calibrator.tolerance_model")
+    orig = tm._make_tolerance_test
+
+    def make(config):
+        cq = tm.cq
+        body = orig(config)
+        max_d = max(config.diameters)
+        size = min(LB_DIGIT, config.plate_margin * 2 - 0.6)
+        hole_y = config.row_spacing / 2 + max_d / 2 + config.plate_margin / 2 + 0.3
+        peg_y = -config.row_spacing / 2 - max_d / 2 - config.plate_margin / 2 - 0.3
+        for x, d in zip(tm._hole_positions_x(config), config.diameters):
+            body = body.union(_raised_top(cq, _label(d), x, hole_y, config.base_height + config.plate_thickness, size))
+            body = body.union(_raised_top(cq, _label(d), x, peg_y, config.base_height + config.peg_base_height, size))
+        return body
+
+    tm._make_tolerance_test = make
+
+
 def _apply_model(mod, spec: dict) -> None:
     """Smaller test models: change fields of the model config and constants of the model module."""
     for name, value in (spec.get("constants") or {}).items():
@@ -250,6 +391,15 @@ def _apply_model(mod, spec: dict) -> None:
         _simple_retraction_tower(*spec["simple_retraction_tower"])
     if spec.get("simple_flow_vase"):
         _simple_flow_vase()
+    for key, fn in (
+        ("labelled_cooling", _labelled_cooling),
+        ("labelled_pa_tower", _labelled_pa_tower),
+        ("labelled_overhang", _labelled_overhang),
+        ("labelled_bridges", _labelled_bridges),
+        ("labelled_tolerance", _labelled_tolerance),
+    ):
+        if spec.get(key):
+            fn()
     cfg = spec.get("config") or {}
     if not cfg:
         return

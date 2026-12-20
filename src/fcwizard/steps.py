@@ -654,6 +654,7 @@ STEPS: list[Step] = [
         tool="pa_cli",
         short="linear-advance",
         optional=True,
+        model={"labelled_pa_tower": True, "args": ["--level-height", "2.5"]},
         why="Pressure in the nozzle builds up and lags behind speed changes: corners bulge and line starts are thin. Linear Advance compensates. Only if your firmware supports M900.",
         how=[
             "Only do this step if your printer's firmware has Linear Advance (M900 K... changes nothing otherwise). "
@@ -908,6 +909,7 @@ STEPS: list[Step] = [
         ],
         params=[Param("angles", "Angles", "floats", "degrees from vertical", suggest=lambda c: "30,35,40,45,50,55,60,65,70")],
         model={
+            "labelled_overhang": True,
             "config": {
                 "wall_thickness": 2.0,
                 "wall_height": 12.0,
@@ -916,7 +918,7 @@ STEPS: list[Step] = [
                 "surface_thickness": 1.2,
                 "surface_spacing": 2.0,
                 "base_margin": 1.0,
-            }
+            },
         },
         slicer=NO_INFILL,
         results=[Field("best", "Steepest clean angle", "level", "deg")],
@@ -951,6 +953,8 @@ STEPS: list[Step] = [
         tool="cooling_cli",
         short="cooling-test",
         extra=True,
+        model={"labelled_cooling": True, "args": ["--level-height", "3"]},
+        slicer=NO_INFILL,
         why="More fan gives cleaner overhangs and bridges but weaker layers.",
         how=["The fan speed changes level by level.", "Pick the lowest fan speed with clean overhangs."],
         params=[
@@ -999,14 +1003,15 @@ STEPS: list[Step] = [
         how=["Print the plate with holes and pegs.", "Measure every hole and peg in the order of the nominal sizes."],
         params=[Param("diameters", "Diameters", "floats", "mm", suggest=lambda c: "3,5,8,10")],
         model={
+            "labelled_tolerance": True,
             "config": {
                 "plate_thickness": 2.5,
                 "peg_height": 5.0,
                 "peg_base_height": 1.0,
                 "column_spacing": 15.0,
-                "row_spacing": 16.0,
-                "plate_margin": 2.0,
-            }
+                "row_spacing": 17.4,
+                "plate_margin": 3.4,  # room for the diameter next to each hole and peg
+            },
         },
         slicer=MEASURE_NO_INFILL,
         results=[
@@ -1043,13 +1048,14 @@ STEPS: list[Step] = [
             ),
         ],
         model={
+            "labelled_bridges": True,
             "config": {
                 "pillar_width": 3.0,
                 "pillar_depth": 6.0,
                 "pillar_height": 6.0,
                 "bridge_thickness": 1.0,
                 "base_margin": 1.0,
-            }
+            },
         },
         slicer=NO_INFILL,
         results=[Field("best", "Longest good bridge", "level", "mm")],

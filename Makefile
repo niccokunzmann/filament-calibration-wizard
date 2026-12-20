@@ -51,10 +51,10 @@ guides:
 	$(PY) -I tools/guides/models.py build/guides
 	$(BLENDER) --background --python-exit-code 1 --python $(CURDIR)/tools/guides/render.py -- $(CURDIR)/build/guides
 	$(PY) -I tools/guides/compose.py build/guides src/fcwizard/static/guides
-estimates:
+estimates:  # all test prints, or only STEPS=a,b (merged into the existing file)
 	mkdir -p build
-	flatpak run --command=python3 $(APP_ID) -I - < tools/estimates.py > build/estimates.json
-	python3 -I -c "import json, sys; json.load(open(sys.argv[1]))" build/estimates.json
+	flatpak run --env=FCW_EST_STEPS=$(STEPS) --command=python3 $(APP_ID) -I - < tools/estimates.py > build/estimates.json
+	python3 -I -c "import json, sys; new = json.load(open(sys.argv[1])); old = json.load(open(sys.argv[2])) if sys.argv[3] else {}; [old.setdefault(p, {}).update(s) for p, s in new.items()]; json.dump(old, open(sys.argv[1], 'w'), indent=1, sort_keys=True); open(sys.argv[1], 'a').write(chr(10))" build/estimates.json src/fcwizard/estimates.json "$(STEPS)"
 	mv build/estimates.json src/fcwizard/estimates.json
 build:
 	rm -rf dist && uv build -q
