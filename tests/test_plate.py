@@ -88,7 +88,9 @@ def test_press_fit_model(tmp_path):
     )
     t = plate.read_stl(stl).reshape(-1, 3)
     k = json.loads(keep.read_text())
-    assert t[:, 2].min() == pytest.approx(0, abs=1e-6) and t[:, 2].max() == pytest.approx(6.5, abs=0.01)
+    assert t[:, 2].min() == pytest.approx(0, abs=1e-6) and t[:, 2].max() == pytest.approx(
+        7.6, abs=0.01
+    )  # the block; the wedge is 5 mm
     assert k["z_min"] > 1.6 and len(k["polygon"]) == 4
 
 
@@ -134,3 +136,12 @@ def test_peg_fit_centres_the_pegs_on_the_wedge_reading():
     assert out["settings"]["press_fit_gap_side_mm"] == pytest.approx(0.3)
     assert out["summary"].startswith("A peg must be 0.20 mm smaller than the hole from the top")
     assert S.BY_ID["press_fit"].stages == st.stages == ["press_fit", "peg_fit"]
+
+
+def test_press_fit_wedge_sits_1_mm_below_the_top_and_its_marks_are_1_mm_deep():
+    """User: the marks at least 1 mm deep; the wedge in the slot 1 mm lower than the block's top."""
+    from fcwizard import parts
+
+    assert parts.FLOOR + parts.WEDGE_HEIGHT == pytest.approx(parts.TOP - 1.0)
+    assert parts.GROOVE >= 1.0
+    assert parts.WEDGE_HEIGHT - parts.GROOVE >= 3.0  # enough wedge left under the grooves

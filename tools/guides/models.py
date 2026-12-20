@@ -33,6 +33,7 @@ for st in S.STEPS:
             "slot_width": float(params["slot_width"]),
             "rail": parts.RAIL,
             "top": parts.TOP,
+            "floor": parts.FLOOR,
             "wedge_height": parts.WEDGE_HEIGHT,
             "taper": parts.TAPER,
             "wedge_shift": parts.SLOT_LENGTH

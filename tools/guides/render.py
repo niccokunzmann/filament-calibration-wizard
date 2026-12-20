@@ -532,8 +532,8 @@ def press_fit(spec, reading=0.2):
     # (block front at x = 0, slot along +X, wedge behind the block's closed end, everything centred on y = 0).
     vs = verts(block)
     lo, hi = bbox(vs)
-    tall = [v.x for v in vs if v.z > top + 0.3]  # only the wedge is taller than the block
-    turned = sum(tall) / len(tall) < (lo.x + hi.x) / 2
+    tall = [v.x for v in vs if v.z > wh + 0.3]  # only the block is taller than the wedge
+    turned = sum(tall) / len(tall) > (lo.x + hi.x) / 2
     for ob in (block, wedge):
         ob.rotation_euler.z = math.pi if turned else 0.0
         ob.location = (hi.x if turned else -lo.x, (lo.y + hi.y) / 2 if turned else -(lo.y + hi.y) / 2, -lo.z)
@@ -542,13 +542,15 @@ def press_fit(spec, reading=0.2):
     drop_verts(wedge, lambda v: v.x < lb + 1)
     xr = reading / (2 * n["taper"])  # where on the wedge this reading's mark is
     wedge.location.x -= n["wedge_shift"] + xr
+    fl = n.get("floor", 0.0)
+    wedge.location.z += fl  # it stands on the slot's floor, its top below the block's top
     hw = w0 / 2 - n["taper"] * xr
     anchors = {
-        "mark": (0, hw - 1.2, wh),  # the wedge's mark at the block's front edge
+        "mark": (0, hw - 1.2, fl + wh),  # the wedge's mark at the block's front edge
         "edge": (0, w0 / 2 + rail / 2, top),
     }
     bw = w0 / 2 + rail
-    pts = [Vector((x, y, z)) for x in (-15, 9) for y in (-bw, bw) for z in (0, wh)]
+    pts = [Vector((x, y, z)) for x in (-15, 9) for y in (-bw, bw) for z in (0, top)]
     camera((-3, 0, 3), (-0.55, -0.35, 1.0), points=pts, lens=60, margin=1.0)
     render("press-fit", anchors, {"reading": reading})
 

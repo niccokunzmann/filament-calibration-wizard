@@ -34,10 +34,11 @@ import cadquery as cq
 
 TAPER = 0.05  # per side: the half width shrinks 0.05 mm per mm, the width 0.1 mm per mm
 SLOT_LENGTH, END_WALL = 31.0, 3.0
-RAIL, FLOOR, TOP = 5.0, 1.6, 5.6  # side walls, floor (8 layers of 0.2 mm), block height
-WEDGE_HEIGHT = 6.5
+RAIL, FLOOR, TOP = 5.0, 1.6, 7.6  # side walls, floor (8 layers of 0.2 mm), block height
+BELOW_TOP = 1.0  # the wedge in the slot stays this far below the block's top (the scale is read in the slot)
+WEDGE_HEIGHT = TOP - FLOOR - BELOW_TOP  # 5.0
 INSIDE_MIN = 10.0  # mm of the wedge in the slot at the highest reading
-GROOVE = 0.4  # depth of the engraved scale
+GROOVE = 1.0  # depth of the engraved marks and numbers (shallower ones are hard to see)
 SEG = {
     "0": "abcdef",
     "1": "bc",
@@ -140,20 +141,21 @@ def press_fit(slot_width: float = 10.0, low: float = -0.3, high: float = 0.7, ce
     k0, k1 = math.ceil(low * 10 - 1e-6), math.floor(high * 10 + 1e-6)
     for k in range(k0, k1 + 1):  # reading r = k / 10 mm: the block's front (x = 0) meets the wedge at x = r / (2 TAPER)
         x = (k / 10) / (2 * TAPER)
-        length = 3.5 if k % 5 == 0 else 2.0
+        length = 3.0 if k % 5 == 0 else 1.8
         c = box(x - 0.25, hw(x) - length, WEDGE_HEIGHT - GROOVE, 0.5, length + 0.5, 1)
         cuts = c if cuts is None else cuts.union(c)
     x = mid / (2 * TAPER)  # the expected gap: the longest mark
-    cuts = cuts.union(box(x - 0.3, hw(x) - 5.0, WEDGE_HEIGHT - GROOVE, 0.6, 5.5, 1))
+    cuts = cuts.union(box(x - 0.3, hw(x) - 4.0, WEDGE_HEIGHT - GROOVE, 0.6, 4.5, 1))
     # the middle (expected gap) big, on the side away from the marks
+    big = dict(h=4.0, w=2.5, st=0.9, gap=0.6)
     txt = gap_text(mid)
-    tw = text_width(txt)
+    tw = text_width(txt, big["w"], big["gap"], big["st"])
     x = mid / (2 * TAPER)
     x0 = min(max(x - tw / 2, xb + 0.8), xf - tw - 0.8)
-    cuts = cuts.union(text7(txt, x0, -hw(x0) + 0.8, WEDGE_HEIGHT - GROOVE, 1))
+    cuts = cuts.union(text7(txt, x0, -hw(x0) + 0.6, WEDGE_HEIGHT - GROOVE, 1, **big))
     mid_span = (x0, x0 + tw)
     # the ends small, below the marks: the lowest to the left of its mark, the highest to the right
-    small = dict(h=2.2, w=1.3, st=0.5, gap=0.3)
+    small = dict(h=2.8, w=1.7, st=0.7, gap=0.4)
     for r, side in ((low, -1), (high, 1)):
         txt = gap_text(r)
         tw = text_width(txt, small["w"], small["gap"], small["st"])
@@ -161,10 +163,10 @@ def press_fit(slot_width: float = 10.0, low: float = -0.3, high: float = 0.7, ce
         x0 = x - tw - 0.4 if side < 0 else x + 0.4
         x0 = min(max(x0, xb + 0.6), xf - tw - 0.6)
         if x0 < mid_span[1] + 0.6 and mid_span[0] < x0 + tw + 0.6:
-            y0 = max(-hw(x0) + 0.5, hw(x0) - 4.0 - small["h"])
-            if y0 < -hw(x0) + 0.8 + 3.0 + 0.4:  # would touch the middle label
+            y0 = max(-hw(x0) + 0.5, hw(x0) - 3.3 - small["h"])
+            if y0 < -hw(x0) + 0.6 + big["h"] + 0.4:  # would touch the middle label
                 continue
-        y0 = max(-hw(x0) + 0.5, hw(x0) - 4.0 - small["h"])
+        y0 = max(-hw(x0) + 0.5, hw(x0) - 3.3 - small["h"])
         cuts = cuts.union(text7(txt, x0, y0, WEDGE_HEIGHT - GROOVE, 1, **small))
     wedge = wedge.cut(cuts).translate((lb + 5.0 - xb, 0, 0))  # printed behind the closed end
 
