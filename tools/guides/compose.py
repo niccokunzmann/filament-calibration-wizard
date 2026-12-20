@@ -78,6 +78,11 @@ MARKS = {
     + [("reading", "caption", "Holes: the small upper jaws inside the hole, here hole 4", None)],
     "tolerance-pegs": [("p%d" % i, "num", str(i), None) for i in range(1, 7)]
     + [("reading", "caption", "Pegs: the big lower jaws around the peg, here peg 4", None)],
+    "press-fit": [
+        ("mark", "ok", "read here: +0.2", (-150, 70)),
+        ("edge", "tag", "front edge of the block", (-120, -80)),
+        ("mark", "caption", "Read the scale at the block's front edge: here +0.2 mm (small marks: 0.1 mm)", None),
+    ],
     "temperature-best": [
         ("best", "ok", "best level", (140, 0)),
         ("bad0", "bad", "too hot: strings", (-150, 0)),
@@ -96,6 +101,8 @@ MARKS = {
 def main():
     DST.mkdir(parents=True, exist_ok=True)
     for name, marks in MARKS.items():
+        if not (SRC / (name + ".json")).exists():  # not rendered (make guides STEPS=...)
+            continue
         meta = json.loads((SRC / (name + ".json")).read_text())
         im = Image.open(SRC / (name + ".png")).convert("RGBA")
         bg = Image.new("RGBA", im.size, PAPER + (255,))

@@ -20,6 +20,7 @@ from mathutils import Matrix, Vector
 
 OUT = Path(sys.argv[sys.argv.index("--") + 1])
 SPEC = json.loads((OUT / "spec.json").read_text())
+ONLY = SPEC.pop("_only", None)  # make guides STEPS=a,b: only these pictures
 W, H = 800, 520
 
 PRINT = (0.78, 0.62, 0.45, 1)
@@ -510,37 +511,91 @@ def retraction_strings(best):
     return f
 
 
+def drop_verts(ob, gone):
+    """Delete the vertices for which gone(world position) is true (splits a plate into its parts)."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    mw = ob.matrix_world
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if gone(mw @ v.co)], context="VERTS")
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
+def press_fit(spec, reading=0.2):
+    """The wedge pushed into the block's slot; the scale on the wedge is read at the block's front edge."""
+    reset()
+    n = spec["press"]
+    lb, w0, rail, top, wh = n["block_length"], n["slot_width"], n["rail"], n["top"], n["wedge_height"]
+    block = import_stl(spec["stl"])
+    wedge = import_stl(spec["stl"], (0.88, 0.74, 0.56, 1))
+    # The plate sits anywhere on the bed and may be turned by 180°: put it back in the model's coordinates
+    # (block front at x = 0, slot along +X, wedge behind the block's closed end, everything centred on y = 0).
+    vs = verts(block)
+    lo, hi = bbox(vs)
+    tall = [v.x for v in vs if v.z > top + 0.3]  # only the wedge is taller than the block
+    turned = sum(tall) / len(tall) < (lo.x + hi.x) / 2
+    for ob in (block, wedge):
+        ob.rotation_euler.z = math.pi if turned else 0.0
+        ob.location = (hi.x if turned else -lo.x, (lo.y + hi.y) / 2 if turned else -(lo.y + hi.y) / 2, -lo.z)
+    bpy.context.view_layer.update()
+    drop_verts(block, lambda v: v.x > lb + 1)
+    drop_verts(wedge, lambda v: v.x < lb + 1)
+    xr = reading / (2 * n["taper"])  # where on the wedge this reading's mark is
+    wedge.location.x -= n["wedge_shift"] + xr
+    hw = w0 / 2 - n["taper"] * xr
+    anchors = {
+        "mark": (0, hw - 1.2, wh),  # the wedge's mark at the block's front edge
+        "edge": (0, w0 / 2 + rail / 2, top),
+    }
+    bw = w0 / 2 + rail
+    pts = [Vector((x, y, z)) for x in (-15, 9) for y in (-bw, bw) for z in (0, wh)]
+    camera((-3, 0, 3), (-0.55, -0.35, 1.0), points=pts, lens=60, margin=1.0)
+    render("press-fit", anchors, {"reading": reading})
+
+
 def main():
-    diameter()
-    esteps(True)
-    esteps(False)
-    em()
-    shrinkage(SPEC["shrinkage"])
-    tolerance(SPEC["tolerance"], True)
-    tolerance(SPEC["tolerance"], False)
-    t = SPEC["temperature"]
-    tower("temperature", t, best=len(t["levels"]) // 2, base=1.0, bad=(0, len(t["levels"]) - 1), strings=temperature_strings)
-    rt = SPEC["retraction"]
-    nb = max(2, len(rt["levels"]) * 2 // 5)
+    if ONLY is None:  # pictures without a test print
+        diameter()
+        esteps(True)
+        esteps(False)
+        em()
+    if "shrinkage" in SPEC:
+        shrinkage(SPEC["shrinkage"])
+    if "tolerance" in SPEC:
+        tolerance(SPEC["tolerance"], True)
+        tolerance(SPEC["tolerance"], False)
+    if "press_fit" in SPEC:
+        press_fit(SPEC["press_fit"])
+    if "temperature" in SPEC:
+        t = SPEC["temperature"]
+        tower("temperature", t, best=len(t["levels"]) // 2, base=1.0, bad=(0, len(t["levels"]) - 1), strings=temperature_strings)
     side = (1.0, -0.7, 0.35)  # the numbers on the front and the gap to the pin beside it
-    tower("retraction", rt, best=nb, base=1.0, strings=retraction_strings(nb), view=side)
-    rs = SPEC["retraction_speed"]
-    tower(
-        "retraction_speed",
-        rs,
-        best=len(rs["levels"]) // 3,
-        base=1.0,
-        strings=retraction_strings(len(rs["levels"]) // 3),
-        view=side,
-    )
-    fl = SPEC["volumetric_flow"]
-    tower("volumetric_flow", fl, best=len(fl["levels"]) * 2 // 3, base=0.0, bad=(len(fl["levels"]) * 2 // 3 + 1,))
-    co = SPEC["cooling"]
-    tower("cooling", co, best=len(co["levels"]) // 2, base=1.0)
-    pa = SPEC["linear_advance"]
-    tower("linear_advance", pa, best=len(pa["levels"]) // 3, base=0.0)
+    if "retraction" in SPEC:
+        rt = SPEC["retraction"]
+        nb = max(2, len(rt["levels"]) * 2 // 5)
+        tower("retraction", rt, best=nb, base=1.0, strings=retraction_strings(nb), view=side)
+    if "retraction_speed" in SPEC:
+        rs = SPEC["retraction_speed"]
+        tower(
+            "retraction_speed",
+            rs,
+            best=len(rs["levels"]) // 3,
+            base=1.0,
+            strings=retraction_strings(len(rs["levels"]) // 3),
+            view=side,
+        )
+    if "volumetric_flow" in SPEC:
+        fl = SPEC["volumetric_flow"]
+        tower("volumetric_flow", fl, best=len(fl["levels"]) * 2 // 3, base=0.0, bad=(len(fl["levels"]) * 2 // 3 + 1,))
+    if "cooling" in SPEC:
+        co = SPEC["cooling"]
+        tower("cooling", co, best=len(co["levels"]) // 2, base=1.0)
+    if "linear_advance" in SPEC:
+        pa = SPEC["linear_advance"]
+        tower("linear_advance", pa, best=len(pa["levels"]) // 3, base=0.0)
     for sid in ("overhang", "bridging"):
-        side_by_side(sid, SPEC[sid])
+        if sid in SPEC:
+            side_by_side(sid, SPEC[sid])
 
 
 def side_by_side(step, spec):

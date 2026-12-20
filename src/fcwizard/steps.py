@@ -1113,10 +1113,11 @@ STEPS: list[Step] = [
                 "Reading on the scale",
                 "float",
                 "mm",
-                "-1 to +1: where the wedge meets the block's front edge (each small mark is 0.1)",
+                "-1 to +1: where the wedge meets the block's front edge (each small mark is 0.1 mm)",
                 mark="1",
             )
         ],
+        pictures=[Picture("press-fit.jpg", "Read the scale on the wedge where it meets the block's front edge.")],
         compute=c_press_fit,
         file_params=lambda p: "%gmm" % float(p["slot_width"]),
         slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
