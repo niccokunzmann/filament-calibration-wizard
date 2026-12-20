@@ -1,14 +1,14 @@
 {
  "anycubic-i3-mega": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 39
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 31
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 30
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 13
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -16,14 +16,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 58
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 24
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -61,26 +61,26 @@
    "minutes": 40
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 40
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 35
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "anycubic-kobra": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 38
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 29
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 28
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 12
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -88,14 +88,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 56
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 22
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -133,26 +133,26 @@
    "minutes": 37
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 39
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 34
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "anycubic-vyper": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 40
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 31
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 30
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 13
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -160,14 +160,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 27
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 59
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 24
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -205,26 +205,26 @@
    "minutes": 41
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 40
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 35
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "artillery-genius": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 38
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 29
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 28
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 12
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -232,14 +232,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 56
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 22
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -277,26 +277,26 @@
    "minutes": 37
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 39
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 34
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "artillery-sidewinder-x1": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 38
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 29
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 28
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 12
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -304,14 +304,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 56
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 22
   },
   "plate_overhang_bridge": {
    "grams": 11.9,
@@ -349,26 +349,26 @@
    "minutes": 37
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 39
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 34
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "creality-cr-10": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 39
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 31
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 30
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 13
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -376,14 +376,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 27
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 58
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 24
   },
   "plate_overhang_bridge": {
    "grams": 11.9,
@@ -421,26 +421,26 @@
    "minutes": 40
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 40
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 35
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "creality-ender-3": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 39
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 31
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 30
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 13
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -448,14 +448,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 58
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 24
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -493,26 +493,26 @@
    "minutes": 40
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 40
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 35
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "creality-ender-3-s1": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 38
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 29
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 28
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 12
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -520,14 +520,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 56
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 22
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -565,26 +565,26 @@
    "minutes": 37
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 39
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 34
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "creality-ender-3-v2": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 39
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 31
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 30
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 13
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -592,14 +592,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 58
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 24
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -637,26 +637,26 @@
    "minutes": 40
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 40
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 35
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "creality-ender-5": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 39
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 31
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 30
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 13
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -664,14 +664,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 58
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 24
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -709,26 +709,26 @@
    "minutes": 40
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 40
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 35
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  },
  "elegoo-neptune-2": {
   "bridging": {
-   "grams": 4.3,
-   "metres": 1.44,
-   "minutes": 39
+   "grams": 3.3,
+   "metres": 1.11,
+   "minutes": 31
   },
   "cooling": {
-   "grams": 5.4,
-   "metres": 1.8,
-   "minutes": 30
+   "grams": 2.2,
+   "metres": 0.72,
+   "minutes": 13
   },
   "extrusion_multiplier": {
    "grams": 2.0,
@@ -736,14 +736,14 @@
    "minutes": 14
   },
   "linear_advance": {
-   "grams": 5.0,
-   "metres": 1.68,
-   "minutes": 22
+   "grams": 5.2,
+   "metres": 1.73,
+   "minutes": 26
   },
   "overhang": {
-   "grams": 7.6,
-   "metres": 2.55,
-   "minutes": 58
+   "grams": 2.1,
+   "metres": 0.72,
+   "minutes": 24
   },
   "plate_overhang_bridge": {
    "grams": 11.8,
@@ -781,14 +781,14 @@
    "minutes": 40
   },
   "tolerance": {
-   "grams": 5.2,
-   "metres": 1.75,
-   "minutes": 40
+   "grams": 4.5,
+   "metres": 1.52,
+   "minutes": 35
   },
   "volumetric_flow": {
-   "grams": 7.4,
-   "metres": 2.47,
-   "minutes": 42
+   "grams": 2.2,
+   "metres": 0.75,
+   "minutes": 15
   }
  }
 }

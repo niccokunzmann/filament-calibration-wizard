@@ -9,12 +9,13 @@ MANIFEST := packaging/flatpak/$(APP_ID).yml
 BUILDER  ?= flatpak run --user org.flatpak.Builder
 
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
-.PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site
+.PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site open
 .PHONY: guides licenses estimates screenshots
 .PHONY: help setup run test format lint reuse check build clean
 help:
 	@echo "make setup        venv (filament-calibrator, gcode-audit from $(AUDIT), FastAPI) + git hooks"
 	@echo "make run          start the app on http://127.0.0.1:8000 (needs PrusaSlicer for test prints)"
+	@echo "make open         open the installed Flatpak app, with USB printer access (dialout) even before a new login"
 	@echo "make test         unit and API tests (no slicer needed)"
 	@echo "make flatpak      build and install the Flatpak for this user (make flatpak-deps first after dependency changes)"
 	@echo "make flatpak-bundle  filament-calibration-wizard.flatpak (single-file installer)"
@@ -77,6 +78,17 @@ flatpak-bundle:
 
 flatpak-run:
 	flatpak run $(APP_ID)
+
+# The app with the printer's USB port: a user added to dialout only gets the group with a new login;
+# until then a fresh login shell of the same user (sudo -u, passwordless in Qubes) or sg brings it in.
+open:
+	@if id -nG | grep -qw dialout || ! getent group dialout | grep -qw "$$(id -un)"; then \
+		flatpak run $(APP_ID); \
+	elif sudo -n true 2>/dev/null; then \
+		sudo -E -u "$$(id -un)" flatpak run $(APP_ID); \
+	else \
+		sg dialout -c "flatpak run $(APP_ID)"; \
+	fi
 
 flatpak-test:
 	sh tools/flatpak-test.sh $(APP_ID)
