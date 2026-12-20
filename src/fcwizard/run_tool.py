@@ -201,6 +201,41 @@ def _simple_retraction_tower(start_arg: str, step_arg: str) -> None:
     rm._make_retraction_towers = make
 
 
+# Volumetric flow: a round vase (one line, no corners, so the printer keeps the set speed all the way round)
+# with the flow of each level engraved on one side. Small: the speed only has to be reached once per layer.
+FL_D = 40.0  # diameter: about 126 mm per layer, the printer reaches full speed in the first 15 mm
+FL_DIGIT = 2.8
+FL_PITCH = 2.2  # mm between the characters along the round side
+FL_ENGRAVE = 0.8  # one-line wall: the dent is what you read
+
+
+def _simple_flow_vase() -> None:
+    fm = importlib.import_module("filament_calibrator.flow_model")
+
+    def make(config, height):
+        cq = fm.cq
+        r, h = FL_D / 2, config.level_height
+        start, step = _arg("--start-speed", 1.0), _arg("--step", 1.0)
+        body = cq.Workplane("XY").circle(r).extrude(height)
+        for i in range(config.num_levels):
+            text = _label(start + i * step)
+            pitch = math.degrees(FL_PITCH / r)
+            for k, ch in enumerate(text):
+                theta = -90.0 + (k - (len(text) - 1) / 2) * pitch  # front side (-Y), left to right
+                t = math.radians(theta)
+                digit = (
+                    cq.Workplane("XZ")
+                    .text(ch, fontsize=FL_DIGIT, distance=FL_ENGRAVE + 1.0, halign="center", valign="center")
+                    .translate((0, FL_ENGRAVE, i * h + h / 2))
+                    .rotate((0, 0, 0), (0, 0, 1), theta + 90.0)
+                    .translate((r * math.cos(t), r * math.sin(t), 0))
+                )
+                body = body.cut(digit)
+        return body
+
+    fm._make_serpentine = make
+
+
 def _apply_model(mod, spec: dict) -> None:
     """Smaller test models: change fields of the model config and constants of the model module."""
     for name, value in (spec.get("constants") or {}).items():
@@ -213,6 +248,8 @@ def _apply_model(mod, spec: dict) -> None:
         _simple_temp_tower()
     if spec.get("simple_retraction_tower"):
         _simple_retraction_tower(*spec["simple_retraction_tower"])
+    if spec.get("simple_flow_vase"):
+        _simple_flow_vase()
     cfg = spec.get("config") or {}
     if not cfg:
         return

@@ -511,6 +511,7 @@ _TEMP_ORIGINAL = {
 # Retraction tests: one D-shaped tower with the value of each level on its flat front, a pin behind it,
 # a narrow strip as base (run_tool.py). 3 mm per level leaves room for the numbers.
 RETRACTION_MODEL = {"simple_retraction_tower": ["--start-retraction", "--retraction-step"], "args": ["--level-height", "3"]}
+FLOW_MODEL = {"simple_flow_vase": True, "args": ["--level-height", "3", "--brim-width", "3"]}
 RETRACTION_SPEED_MODEL = {"simple_retraction_tower": ["--start-speed", "--speed-step"], "args": ["--level-height", "3"]}
 # hollow walls are enough: strings form on travels, not over infill
 NO_INFILL = ["--perimeters=2", "--fill-density=0%", "--solid-infill-below-area=0"]
@@ -875,9 +876,10 @@ STEPS: list[Step] = [
         short="volumetric-flow",
         why="The hot end can only melt so much plastic per second. Above that the extruder skips and lines get thin.",
         how=[
-            "Print the vase: the flow (mm³/s) rises level by level.",
-            "Find the first level with gaps, thin lines or clicking from the extruder; take the level below it.",
+            "Print the round vase: the flow (mm³/s) rises level by level; each level has its flow engraved on the front.",
+            "Look at the smooth back: find the first level with gaps, thin lines or clicking from the extruder; take the level below it.",
         ],
+        model=FLOW_MODEL,
         params=[
             Param("start_speed", "Lowest flow", "float", "mm³/s", min=1, max=50, step=0.5, suggest=lambda c: 5.0),
             Param("end_speed", "Highest flow", "float", "mm³/s", min=2, max=60, step=0.5, suggest=lambda c: 15.0),

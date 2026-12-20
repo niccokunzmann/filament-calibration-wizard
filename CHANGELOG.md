@@ -41,6 +41,7 @@
   print tool must build exactly that model (checked byte by byte) or nothing is sliced. A G-code made from
   another model (an older version of the app or other settings) is not printed or downloaded until it is
   generated again; the page says whether the G-code prints the model shown.
+- Maximum volumetric speed: a small round vase (40 mm) instead of the 170 mm serpentine, 3 mm per level, with each level's flow engraved on its front.
 - The temperature tower is much smaller (24 × 13 × 37 mm): a quarter-round block per level with its
   temperature on the round side, a small overhang and a pin beside it for strings.
 - Credits: each step names the designs, code and guides it builds on, with author, license and links;
