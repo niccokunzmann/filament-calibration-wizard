@@ -195,13 +195,40 @@ function field(f, value, levels) {
   return `<div><label>${markHtml(f.mark)}${esc(f.label)}${f.unit ? ` (${esc(f.unit)})` : ""}</label>${control}${f.help ? `<small class="muted">${esc(f.help)}</small>` : ""}</div>`;
 }
 
+// Steps whose test print is two towers with one value per level: draw them from the print's own levels,
+// so the picture shows exactly the levels you pick from (and the one you picked).
+const TWO_TOWERS = {retraction: "mm", retraction_speed: "mm/s"};
+function towersSvg(levels, unit, chosen) {
+  const n = levels.length, h = Math.max(18, Math.min(30, 300 / n)), top = 30, base = top + n * h;
+  const xs = [190, 420], w = 60;
+  const strings = Math.max(1, Math.round(n * 0.4));
+  let s = `<svg class="towers" viewBox="0 0 640 ${base + 60}" role="img" aria-label="The test print from the side: one band per level">`;
+  s += `<rect x="120" y="${base}" width="440" height="12" rx="2" fill="#a08f78"/>`;
+  levels.forEach((v, i) => {
+    const y = base - (i + 1) * h, on = String(v) === String(chosen);
+    if (on) s += `<rect x="60" y="${y - 2}" width="560" height="${h + 4}" rx="6" fill="none" stroke="#2e7d32" stroke-width="3"/>`;
+    xs.forEach((x) => { s += `<rect x="${x}" y="${y}" width="${w}" height="${h - 2}" fill="${on ? "#7fae6e" : "#b8a68c"}"/>`; });
+    s += `<text x="${xs[0] - 12}" y="${y + h / 2 + 5}" text-anchor="end" font-size="15" fill="#3a2e22">${esc(v)} ${esc(unit)}</text>`;
+    if (i < strings) for (let k = 0; k < 3; k++) {
+      const yy = y + 4 + k * (h - 8) / 3, sag = 6 + (strings - i) * 3;
+      s += `<path d="M${xs[0] + w} ${yy} Q 335 ${yy + sag} ${xs[1]} ${yy + 1}" stroke="#6b5a48" stroke-width="1" fill="none" opacity="0.7"/>`;
+    }
+  });
+  s += `<text x="335" y="${base + 34}" text-anchor="middle" font-size="14" fill="#6b5a48">level 1 is at the bottom · strings (thin lines) get fewer going up</text>`;
+  if (chosen != null && chosen !== "") s += `<text x="${xs[1] + w + 14}" y="${base - (levels.findIndex((v) => String(v) === String(chosen)) + 1) * h + h / 2 + 5}" font-size="15" font-weight="bold" fill="#2e7d32">your choice</text>`;
+  return s + "</svg>";
+}
+
 async function stepPage(pid, sid) {
   const [p, d] = await Promise.all([api("/projects/" + pid), api(`/projects/${pid}/steps/${sid}`)]);
   const st = d.step, rec = d.record || {}, results = rec.results || {};
   setCrumbs([[p.name, "#/f/" + pid], [st.title, null]]);
   const lastJob = d.jobs[d.jobs.length - 1];
   const levels = (lastJob && lastJob.levels) || st.default_levels || null;
-  const pictures = (st.pictures || []).map((p) => `<figure><img src="${esc(p.src)}" alt="" loading="lazy"><figcaption>${esc(p.caption)}</figcaption></figure>`).join("");
+  const towers = TWO_TOWERS[sid] && levels && levels.length;
+  const pictures = towers
+    ? `<figure><div id="towers">${towersSvg(levels, TWO_TOWERS[sid], results.best)}</div><figcaption>${esc((st.pictures[0] || {}).caption || "")} The levels are those of your test print${lastJob ? "" : " at the settings above"}.</figcaption></figure>`
+    : (st.pictures || []).map((p) => `<figure><img src="${esc(p.src)}" alt="" loading="lazy"><figcaption>${esc(p.caption)}</figcaption></figure>`).join("");
   const idx = p.step_list.findIndex((s) => s.id === sid);
   const next = p.step_list[idx + 1];
   main.innerHTML = `
@@ -237,6 +264,9 @@ async function stepPage(pid, sid) {
       ${next ? `<a class="button" href="#/f/${esc(pid)}/${next.id}">Next: ${esc(next.title)}</a>` : ""}</p>`;
   CURRENT_PRINTER = p.printer;
   CURRENT_STEP = sid;
+  if (towers) document.querySelectorAll('#res input[name="best"]').forEach((r) => r.addEventListener("change", () => {
+    document.getElementById("towers").innerHTML = towersSvg(levels, TWO_TOWERS[sid], r.value);
+  }));
   wireUsbHelper(pid, sid);
   if (st.kind === "print") {
     const form = document.getElementById("gen");
