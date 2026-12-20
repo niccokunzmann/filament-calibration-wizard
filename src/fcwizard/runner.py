@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Nicco Kunzmann
 """Generate a test print: run the filament-calibrator tool in a subprocess, name the files,
-and check the G-code with gcode-audit before anyone can download it."""
+and check the G-code with gcode-audit before anyone can download it.
+
+What is shown is what is printed: there is one model per (step, parameters, filament type, printer,
+model code) - its *model key*. preview() builds it once (data_dir/previews/<key>/model.stl) and the
+step page shows that file. A job slices exactly that file: a plate is sliced from it directly, and a
+filament-calibrator tool, which builds its own model before slicing, must build the same bytes
+(run_tool.py compares them, FCW_EXPECT_STL) or the job fails. The job keeps a copy of the model and
+its key and checksum; a job whose key is no longer the current one (other app version or settings)
+is not printed or downloaded: generate it again."""
 
 from __future__ import annotations
 
@@ -33,6 +41,39 @@ _pool = ThreadPoolExecutor(max_workers=int(os.environ.get("FCW_WORKERS", "1")))
 _jobs: dict[str, dict] = {}
 _procs: dict[str, subprocess.Popen] = {}  # running test-print tools, so a job can be cancelled
 _lock = threading.Lock()
+
+
+def _model_code_version() -> str:
+    """Changes when the code that shapes a test model changes: then models are built again and older
+    G-codes count as made from another model."""
+    import inspect
+    from importlib.metadata import PackageNotFoundError, version
+
+    h = hashlib.sha256()
+    here = Path(__file__).resolve().parent
+    for name in ("run_tool.py", "parts.py", "plate.py"):
+        f = here / name
+        h.update(f.read_bytes() if f.exists() else b"")
+    try:
+        h.update(version("filament-calibrator").encode())
+    except PackageNotFoundError:
+        pass
+    h.update(inspect.getsource(sys.modules[__name__].plate_model).encode() if "plate_model" in globals() else b"")
+    return h.hexdigest()[:16]
+
+
+MODEL_VERSION = ""  # set at the end of this module (it reads plate_model's source)
+
+
+def model_key(project: dict, printer, step: S.Step, params: dict) -> str:
+    """The identity of the 3D model of a test print. params must be clean_params() output."""
+    return hashlib.sha256(
+        json.dumps([step.id, params, project.get("type", "PLA"), printer.id, step.model, MODEL_VERSION], sort_keys=True).encode()
+    ).hexdigest()[:24]
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def records(project: dict) -> dict:
@@ -360,15 +401,14 @@ def preview(project: dict, printer, step: S.Step, raw_params: dict) -> Path:
         raise ValueError("this step has no test print")
     ctx = context(project, printer)
     params = clean_params(step, raw_params, ctx)
-    key = hashlib.sha256(
-        json.dumps([step.id, params, project.get("type", "PLA"), printer.id, step.model], sort_keys=True).encode()
-    ).hexdigest()[:24]
+    key = model_key(project, printer, step, params)
     d = data_dir() / "previews" / key
     out = d / "model.stl"
+    meta = d / "meta.json"
     with _lock:
         lock = _preview_locks.setdefault(key, threading.Lock())
     with lock:
-        if out.exists():
+        if out.exists() and meta.exists():
             return out
         work = d / "work"
         shutil.rmtree(work, ignore_errors=True)
@@ -381,9 +421,10 @@ def preview(project: dict, printer, step: S.Step, raw_params: dict) -> Path:
                     raise ValueError("no 3D model: " + (r.stderr or r.stdout)[-400:].strip())
                 return r
 
-            stl, _keeps = plate_model(step, params, ctx, work, call)
+            stl, keeps = plate_model(step, params, ctx, work, call)
             shutil.move(str(stl), out)
             shutil.rmtree(work, ignore_errors=True)
+            meta.write_text(json.dumps({"key": key, "sha256": sha256_file(out), "keepouts": keeps}))
             return out
         argv = build_argv(step, params, ctx, work)
         r = subprocess.run(
@@ -397,9 +438,36 @@ def preview(project: dict, printer, step: S.Step, raw_params: dict) -> Path:
         stls = sorted(work.glob("*.stl"))
         if r.returncode != 0 or not stls:
             raise ValueError("no 3D model: " + (r.stderr or r.stdout)[-400:].strip())
+        if len(stls) != 1:
+            raise ValueError("the tool built %d models, expected one" % len(stls))
         shutil.move(str(stls[0]), out)
         shutil.rmtree(work, ignore_errors=True)
+        meta.write_text(json.dumps({"key": key, "sha256": sha256_file(out), "keepouts": []}))
         return out
+
+
+def preview_meta(stl: Path) -> dict:
+    return json.loads((Path(stl).parent / "meta.json").read_text())
+
+
+def job_is_current(job: dict) -> bool:
+    """True when the job's G-code was sliced from the model the app shows now for its settings."""
+    if not job.get("model_key"):
+        return False  # made before models were tracked
+    try:
+        project = store.get(job["project"])
+        printer = _printer_of(job)
+        step = S.BY_ID[job["step"]]
+        ctx = context(project, printer)
+        return job["model_key"] == model_key(project, printer, step, clean_params(step, job.get("params") or {}, ctx))
+    except (KeyError, ValueError, OSError):
+        return False
+
+
+def _printer_of(job: dict):
+    from . import printers
+
+    return printers.register_all()[job["printer"]]
 
 
 def job_dir(jid: str) -> Path:
@@ -453,6 +521,7 @@ def start(project: dict, printer, step: S.Step, raw_params: dict) -> dict:
         **(_plate_info(step, params, ctx) if step.parts else {}),
         "gcode_name": "%s-%s-%s.gcode" % (base, slug(project.get("name") or project["id"]), printer.id),
         "stl_name": base + ".stl",
+        "model_key": model_key(project, printer, step, params),
     }
     with _lock:
         _jobs[jid] = job
@@ -542,10 +611,12 @@ def _run_plate(jid: str, step: S.Step, params: dict, ctx: dict, work: Path) -> t
         return r
 
     try:
-        stl, keeps = plate_model(step, params, ctx, work, call)
+        stl = preview(ctx["project"], ctx["printer"], step, params)  # the model the page shows
+        keeps = preview_meta(stl).get("keepouts") or []
         if keeps:
             (work / "keepout.json").write_text(json.dumps(keeps))
-        call(plate_slice_cmd(step, ctx, stl, work / "plate.gcode"), work)
+        shutil.copy(stl, work / "plate.stl")
+        call(plate_slice_cmd(step, ctx, work / "plate.stl", work / "plate.gcode"), work)
     except _Cancelled:
         return "\n".join(logs), None
     except (ValueError, OSError) as e:
@@ -563,12 +634,13 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
         if is_plate(step):
             log, err = _run_plate(jid, step, params, ctx, work)
         else:
+            shown = preview(ctx["project"], ctx["printer"], step, params)  # the model the page shows
             argv = build_argv(step, params, ctx, work)
             r = _call(
                 jid,
                 [sys.executable, "-m", "fcwizard.run_tool", step.tool, *argv],
                 work,
-                dict(os.environ, PYTHONUNBUFFERED="1", FCW_MODEL=json.dumps(step.model)),
+                dict(os.environ, PYTHONUNBUFFERED="1", FCW_MODEL=json.dumps(step.model), FCW_EXPECT_STL=str(shown)),
             )
             log = (r.stdout + r.stderr)[-20000:]
             err = None if r.returncode == 0 else fits_message(work, ctx["printer"]) or "the tool failed (exit %d)" % r.returncode
@@ -580,14 +652,19 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
     except subprocess.TimeoutExpired:
         _update(jid, status="failed", error="timed out after %d s" % TIMEOUT, finished=time.time())
         return
+    except ValueError as e:  # the model could not be built
+        _update(jid, status="failed", error=str(e), finished=time.time())
+        return
     keeps = json.loads((work / "keepout.json").read_text()) if (work / "keepout.json").exists() else []
     job = get_job(jid)
     gcodes = [p for p in work.glob("*.gcode") if "_raw" not in p.name]
-    stls = sorted(work.glob("*.stl"))
-    files = {}
-    if stls:
-        shutil.copy(stls[0], d / job["stl_name"])
-        files["stl"] = job["stl_name"]
+    shown = preview(ctx["project"], ctx["printer"], step, params)
+    if preview_meta(shown)["key"] != job["model_key"]:
+        _update(jid, status="failed", log=log, error="the model changed while slicing: generate again", finished=time.time())
+        return
+    shutil.copy(shown, d / job["stl_name"])
+    files = {"stl": job["stl_name"]}
+    _update(jid, model_sha256=sha256_file(d / job["stl_name"]))
     if not gcodes:
         _update(jid, status="failed", log=log, error="no G-code was written", files=files, finished=time.time())
         return
@@ -627,3 +704,6 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
         status = "rejected"
     shutil.rmtree(work, ignore_errors=True)
     _update(jid, status=status, log=log, files=files, audit=rep, finished=time.time())
+
+
+MODEL_VERSION = _model_code_version()

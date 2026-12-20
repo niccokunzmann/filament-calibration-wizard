@@ -22,6 +22,10 @@
   (the same values you pick from), and marks your choice; before it was a fixed example picture.
 - While a USB print runs, the printer chip (top right) opens its progress with Pause, Stop and "Open its step",
   from any page; Disconnect is hidden until the print ends.
+- What is shown is what is printed: the 3D view and the G-code come from the same model file. A test
+  print tool must build exactly that model (checked byte by byte) or nothing is sliced. A G-code made from
+  another model (an older version of the app or other settings) is not printed or downloaded until it is
+  generated again; the page says whether the G-code prints the model shown.
 - The temperature tower is much smaller (24 × 13 × 37 mm): a quarter-round block per level with its
   temperature on the round side, a small overhang and a pin beside it for strings.
 - Credits: each step names the designs, code and guides it builds on, with author, license and links;

@@ -11,6 +11,7 @@ import json
 import math
 import os
 import sys
+from pathlib import Path
 
 from fcwizard import printers
 
@@ -147,6 +148,25 @@ def _apply_model(mod, spec: dict) -> None:
             setattr(mod, name, wrapped)
 
 
+def _expect_model(mod, expected: str) -> None:
+    """The tool must build exactly the model the app showed (runner.preview): compare the bytes after it
+    wrote its STL, and stop before slicing if they differ."""
+    want = Path(expected).read_bytes()
+    for name in dir(mod):
+        if name.startswith("generate_") and name.endswith("_stl"):
+            orig = getattr(mod, name)
+
+            def checked(config, path, *a, _orig=orig, **k):
+                out = _orig(config, path, *a, **k)
+                if Path(path).read_bytes() != want:
+                    raise SystemExit(
+                        "the model built for slicing differs from the one shown (%s): nothing was sliced" % Path(path).name
+                    )
+                return out
+
+            setattr(mod, name, checked)
+
+
 def main() -> int:
     args = sys.argv[1:]
     preview = args[:1] == ["--preview"]
@@ -159,6 +179,8 @@ def main() -> int:
     printers.register_all()
     mod = importlib.import_module("filament_calibrator." + tool)
     _apply_model(mod, json.loads(os.environ.get("FCW_MODEL") or "{}"))
+    if os.environ.get("FCW_EXPECT_STL") and not preview:
+        _expect_model(mod, os.environ["FCW_EXPECT_STL"])
     if hasattr(mod, "_render_gcode_templates"):
         # filament-calibrator passes rendered templates with escaped newlines ("\\n"), which
         # PrusaSlicer 2.9.2 (Debian) keeps as one comment line, so the start G-code is lost.

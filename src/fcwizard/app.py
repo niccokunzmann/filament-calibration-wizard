@@ -232,7 +232,9 @@ def get_step(pid: str, sid: str):
     for jid in rec.get("jobs", [])[-5:]:
         try:
             j = runner.get_job(jid)
-            jobs.append(runner.job_for_step(j, sid) | {"prefill": runner.prefill(j, sid)})  # a plate job: this part's settings
+            jobs.append(
+                runner.job_for_step(j, sid) | {"prefill": runner.prefill(j, sid), "current": runner.job_is_current(j)}
+            )  # a plate job: this part's settings
         except KeyError:
             pass
     out = step.public(ctx)
@@ -298,7 +300,8 @@ def preview(pid: str, sid: str, params: str = "{}"):
         path = runner.preview(project, _printer(project["printer"]), step, raw)
     except (ValueError, json.JSONDecodeError) as e:
         raise HTTPException(400, str(e)) from None
-    return FileResponse(path, media_type="model/stl", filename="%s-preview.stl" % step.short)
+    key = runner.preview_meta(path)["key"]
+    return FileResponse(path, media_type="model/stl", filename="%s-preview.stl" % step.short, headers={"X-Model-Key": key})
 
 
 @app.get("/api/jobs/{jid}")
@@ -309,7 +312,16 @@ def job(jid: str):
         raise HTTPException(404, "no such job") from None
     # measurement fields the finished print already fixes, for its step and the parts of a plate
     sids = [j.get("step")] + list((j.get("part_params") or {}).keys())
-    return j | {"prefill": {sid: runner.prefill(j, sid) for sid in sids if sid}}
+    return j | {"prefill": {sid: runner.prefill(j, sid) for sid in sids if sid}, "current": runner.job_is_current(j)}
+
+
+STALE = "this G-code was made from another model than the app shows now (an older version of the app or other settings): generate the test print again"
+
+
+def _need_current(j: dict) -> None:
+    """Only a G-code sliced from the model the app shows may be printed or downloaded."""
+    if not j.get("current", runner.job_is_current(j)):
+        raise HTTPException(409, STALE)
 
 
 @app.post("/api/jobs/{jid}/cancel")
@@ -372,6 +384,8 @@ def job_file(jid: str, name: str):
     j = job(jid)
     if name not in (j.get("files") or {}).values():
         raise HTTPException(404, "no such file (a G-code that failed the safety check cannot be downloaded)")
+    if name.endswith(".gcode"):
+        _need_current(j)
     media = "model/stl" if name.endswith(".stl") else "text/x.gcode"
     return FileResponse(runner.job_dir(jid) / name, media_type=media, filename=name)
 
@@ -411,6 +425,8 @@ def job_save(jid: str, body: dict = Body(...)):
         raise HTTPException(404, "this job has no %s file (a G-code that failed the safety check is not kept)" % which)
     if which == "gcode" and not (j.get("audit") or {}).get("ok"):
         raise HTTPException(400, "this G-code did not pass the safety check")
+    if which == "gcode":
+        _need_current(j)
     out_dir = downloads_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / name
@@ -732,6 +748,7 @@ def usb_print(body: dict = Body(...)):
     name = (job.get("files") or {}).get("gcode")
     if not name or not (job.get("audit") or {}).get("ok"):
         raise HTTPException(400, "this G-code did not pass the safety check")
+    _need_current(job)
     try:
         p = USB.need()
         if p.profile is not None and p.profile.id != job["printer"]:

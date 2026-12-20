@@ -146,3 +146,44 @@ def test_old_projects_are_migrated(tmp_path):
     assert p["settings"] == {"e_steps": 95.0, "nozzle_temperature": 200}
     saved = yaml.safe_load((tmp_path / "projects" / "old.yaml").read_text())
     assert "esteps" not in saved["steps"] and "temperature" in saved["steps"]
+
+
+def test_only_a_gcode_from_the_shown_model_is_printed_or_downloaded(tmp_path, monkeypatch):
+    """A job made from another model (older app or other settings) is refused; the current one is fine."""
+    import json as _json
+
+    from fcwizard import runner
+
+    os.environ["FCW_DATA"] = str(tmp_path)
+    from fastapi.testclient import TestClient
+
+    from fcwizard.app import app
+
+    c = TestClient(app)
+    p = c.post("/api/projects", json={"name": "Black", "type": "PLA", "printer": "anycubic-vyper"}).json()
+    jid = "ab" * 16
+    d = runner.job_dir(jid)
+    d.mkdir(parents=True)
+    (d / "t.gcode").write_text("G28\n")
+    job = {
+        "id": jid,
+        "project": p["id"],
+        "step": "temperature",
+        "printer": "anycubic-vyper",
+        "params": {},
+        "status": "done",
+        "files": {"gcode": "t.gcode"},
+        "audit": {"ok": True},
+        "model_key": "old",
+    }
+    (d / "job.json").write_text(_json.dumps(job))
+    assert c.get("/api/jobs/%s" % jid).json()["current"] is False
+    r = c.get("/api/jobs/%s/files/t.gcode" % jid)
+    assert r.status_code == 409 and "generate" in r.json()["detail"]
+    pr = runner._printer_of(job)
+    st = runner.S.BY_ID["temperature"]
+    ctx = runner.context(runner.store.get(p["id"]), pr)
+    job["model_key"] = runner.model_key(runner.store.get(p["id"]), pr, st, runner.clean_params(st, {}, ctx))
+    (d / "job.json").write_text(_json.dumps(job))
+    assert c.get("/api/jobs/%s" % jid).json()["current"] is True
+    assert c.get("/api/jobs/%s/files/t.gcode" % jid).status_code == 200

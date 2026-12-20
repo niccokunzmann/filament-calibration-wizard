@@ -321,8 +321,10 @@ async function stepPage(pid, sid) {
         const r = await fetch(url);
         if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
         if (shown !== params) return;  // the settings changed meanwhile
+        SHOWN_MODEL = r.headers.get("X-Model-Key");
         await showStl(await r.arrayBuffer(), document.getElementById("preview"));
         state.textContent = "The 3D model these settings make (drag to turn, scroll to zoom):";
+        markJobModel();
       } catch (e) { state.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
     };
     form.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(preview, 900); });
@@ -604,6 +606,19 @@ function wireUsbHelper(pid, sid) {
   });
 }
 
+// What is shown is what is printed: the key of the model in the 3D view, compared with each G-code's.
+let SHOWN_MODEL = null;
+
+function markJobModel() {
+  const box = document.querySelector("#job [data-model]");
+  if (!box) return;
+  const same = SHOWN_MODEL && box.dataset.model === SHOWN_MODEL;
+  box.innerHTML = same
+    ? '<p class="ok">✓ This G-code prints exactly the 3D model shown above.</p>'
+    : SHOWN_MODEL ? '<p class="bad">The 3D model above has other settings than this G-code. Generate again to print what is shown.</p>' : "";
+  document.querySelectorAll("#job .needs-shown").forEach((el) => el.hidden = !same);
+}
+
 async function watchJob(jid, done) {
   const box = document.getElementById("job");
   for (;;) {
@@ -619,16 +634,20 @@ async function watchJob(jid, done) {
     const audit = a ? `<p class="${a.ok ? "ok" : "bad"}">Safety check: ${a.ok ? "passed" : "FAILED, the G-code cannot be downloaded"}
         (${a.error_count ?? 0} errors, ${a.warning_count ?? 0} warnings)</p>
         ${(a.errors || []).length + (a.warnings || []).length ? `<pre>${esc([...(a.errors || []), ...(a.warnings || [])].join("\n"))}</pre>` : ""}` : "";
+    const stale = j.status === "done" && !j.current;
     box.innerHTML = `<h2>Result</h2>
       ${j.status === "failed" ? `<p class="bad">${esc(j.error)}</p><pre>${esc(j.log)}</pre>` : ""}
+      ${stale ? '<p class="bad">This G-code was made from another 3D model than the app makes now (an older version of the app or other settings). It is not printed or downloaded: press Generate to make it from the model shown above.</p>' : ""}
+      ${j.status === "done" && j.current ? `<div data-model="${esc(j.model_key)}"></div>` : ""}
       ${j.estimate ? `<p>This print: about <b>${esc(estText(j.estimate))}</b> (${esc(j.estimate.metres)} m of filament).</p>` : ""}
       ${audit}
-      <p class="row">${files.gcode ? `<a class="button" href="/api/jobs/${jid}/files/${encodeURIComponent(files.gcode)}">Download G-code</a>` : ""}
+      <p class="row">${files.gcode && !stale ? `<a class="button needs-shown" href="/api/jobs/${jid}/files/${encodeURIComponent(files.gcode)}">Download G-code</a>` : ""}
         ${files.stl ? `<a class="button secondary" href="/api/jobs/${jid}/files/${encodeURIComponent(files.stl)}">Download STL</a>` : ""}</p>
       ${j.levels ? `<p class="muted">Levels from the bottom: ${j.levels.map(esc).join(", ")}</p>` : ""}
-      ${files.gcode ? '<div id="printit" class="printit"></div>' : ""}
+      ${files.gcode && !stale ? '<div id="printit" class="printit needs-shown"></div>' : ""}
 `;
-    if (files.gcode) printIt(jid, j);
+    if (files.gcode && !stale) printIt(jid, j);
+    markJobModel();
     applyPrefill((j.prefill || {})[CURRENT_STEP]);
     if (done) done();
     return;
