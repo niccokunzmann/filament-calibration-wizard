@@ -24,6 +24,40 @@ function setCrumbs(parts) {
 function fail(e) { main.innerHTML = `<div class="card bad">${esc(e.message || e)}</div>`; }
 
 // ------------------------------------------------------------------ home: filaments
+// a profile file for one calibration (filament on a printer) and one slicer
+const SLICERS = [["prusaslicer", "PrusaSlicer"], ["cura", "Cura"], ["orcaslicer", "OrcaSlicer"]];
+let PROFILE_MENU = 0;
+
+function profileMenu(projects, pid) {
+  const id = "pm" + ++PROFILE_MENU;
+  const which = projects && projects.length > 1
+    ? `<select data-pm-project>${projects.map((p) => `<option value="${esc(p.id)}"${p.id === pid ? " selected" : ""}>${esc(p.name)} on ${esc(p.printer_name || p.printer)}</option>`).join("")}</select>`
+    : `<input type="hidden" data-pm-project value="${esc(pid)}">`;
+  setTimeout(() => wireProfileMenu(id), 0);
+  return `<form id="${id}" class="row profilemenu">${which}
+    <select data-pm-slicer>${SLICERS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
+    <a class="button" data-pm-get href="#">Download profile</a></form>
+    <p class="muted small" data-pm-info></p>`;
+}
+
+async function wireProfileMenu(id) {
+  const f = document.getElementById(id);
+  if (!f) return;
+  const info = f.nextElementSibling;
+  const update = async () => {
+    const pid = f.querySelector("[data-pm-project]").value, sl = f.querySelector("[data-pm-slicer]").value;
+    f.querySelector("[data-pm-get]").href = `/api/projects/${encodeURIComponent(pid)}/profile/${sl}`;
+    try {
+      const i = await api(`/projects/${encodeURIComponent(pid)}/profile/${sl}/info`);
+      info.innerHTML = esc(i.how_to_import)
+        + (i.set_by_hand.length ? " Set by hand: " + i.set_by_hand.map((s) => `${esc(s.name)} = ${esc(s.value)}`).join(", ") + "." : "")
+        + (i.from_defaults.length ? " Not calibrated yet, so defaults: " + i.from_defaults.map(esc).join(", ") + "." : "");
+    } catch (e) { info.textContent = ""; }
+  };
+  f.querySelectorAll("select").forEach((s) => s.onchange = update);
+  update();
+}
+
 async function home() {
   setCrumbs([]);
   const [projects, printers, mine, fils, info] = await Promise.all([api("/projects"), api("/printers"), api("/my-printers"), api("/filaments"), api("/info")]);
@@ -62,6 +96,7 @@ async function home() {
     <div class="grid">${projects.map((p) => `<a class="card" href="#/f/${esc(p.id)}" style="text-decoration:none;color:inherit">
       <b>${esc(p.name)}</b><br><span class="muted">${esc(p.type)} ${esc(p.color || "")} on ${esc(p.printer_name || p.printer)}</span><br>
       <span class="badge ${p.done ? "started" : ""}">${p.done} steps done</span></a>`).join("")}</div>
+    ${projects.length ? `<h2>Slicer profiles</h2>${profileMenu(projects, projects[0].id)}` : ""}
     ${mine.length ? `<h2>Your printers</h2><table class="plain">${mine.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.model_name)}</span></td>
       <td>${esc(settingsText(p.settings)) || '<span class="muted">nothing found yet</span>'}</td><td class="muted">${p.calibrations.length} filament(s)</td></tr>`).join("")}</table>` : ""}
     ${fils.length ? `<h2>Your filaments</h2><table class="plain">${fils.map((f) => `<tr><td><b>${esc(f.name)}</b><br><span class="muted">${esc(f.type)} ${esc(f.color || "")}</span></td>
@@ -167,7 +202,8 @@ async function project(pid) {
     <h2>Settings found so far</h2>
     ${settings.length ? `<table class="found">${settings.map(([k, v]) => `<tr><td><a href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">${esc(k.replaceAll("_", " "))}</a></td><td><b>${esc(v)}</b></td><td><a class="muted" href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">How to set it in Cura and others →</a></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}
     <h2>Filament used</h2><div id="usage"><p class="muted">…</p></div>
-    <p class="row"><a class="button" href="/api/projects/${esc(pid)}/export.yaml">Download the profile (YAML)</a>
+    <h2>Slicer profile</h2>${profileMenu(null, pid)}
+    <p class="row"><a class="button secondary" href="/api/projects/${esc(pid)}/export.yaml">Download all results (YAML)</a>
       <button class="secondary" id="del">Delete this filament</button></p>
     <div class="card muted">${esc(p.printer_profile.notes || "")}</div>`;
   usageCard(pid);

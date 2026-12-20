@@ -22,6 +22,10 @@
   (the same values you pick from), and marks your choice; before it was a fixed example picture.
 - While a USB print runs, the printer chip (top right) opens its progress with Pause, Stop and "Open its step",
   from any page; Disconnect is hidden until the print ends.
+- Slicer profiles: every calibration (filament on a printer) downloads as a profile for PrusaSlicer (.ini
+  config bundle), Cura (.curaprofile) and OrcaSlicer (.json), from the home page (choose the calibration
+  and the slicer) or the calibration's page. Each says how to import it, which values are still defaults
+  and what has to be set by hand. AI agents get it with slicer_profile (saved into Downloads).
 - Opening the app a second time shows the open window instead of starting a second server (which took
   over the AI agents' connection and could compete for the printer port).
 - AI agents can see the app window (current_view: page and screenshot), get a step's measuring pictures

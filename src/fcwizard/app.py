@@ -499,6 +499,52 @@ def export(pid: str):
     )
 
 
+def _profile(pid: str, slicer: str):
+    from . import profiles
+
+    v = _view(_project(pid))
+    try:
+        return profiles.build(_project(pid), v["settings"], PRINTERS.get(v["printer"]), slicer)
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from None
+
+
+@app.get("/api/slicers")
+def slicers():
+    from . import profiles
+
+    return [{"id": k, "program": s["program"], "import": s["import"]} for k, s in profiles.SLICERS.items()]
+
+
+@app.get("/api/projects/{pid}/profile/{slicer}")
+def profile_file(pid: str, slicer: str):
+    """The slicer profile of a calibration as a file to import (PrusaSlicer .ini, Cura .curaprofile, OrcaSlicer .json)."""
+    name, content, _ = _profile(pid, slicer)
+    return Response(
+        content, media_type="application/octet-stream", headers={"Content-Disposition": 'attachment; filename="%s"' % name}
+    )
+
+
+@app.get("/api/projects/{pid}/profile/{slicer}/info")
+def profile_info(pid: str, slicer: str):
+    return _profile(pid, slicer)[2]
+
+
+@app.post("/api/projects/{pid}/profile/{slicer}/save")
+def profile_save(pid: str, slicer: str):
+    """Save the slicer profile into the Downloads folder (for agents and the desktop app)."""
+    name, content, info = _profile(pid, slicer)
+    out_dir = downloads_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / name
+    n = 1
+    while target.exists() and target.read_bytes() != content:
+        target = out_dir / ("%s-%d%s" % (Path(name).stem, n, Path(name).suffix))
+        n += 1
+    target.write_bytes(content)
+    return info | {"saved": str(target)}
+
+
 @app.get("/healthz", include_in_schema=False)
 def healthz():
     return {"ok": True}

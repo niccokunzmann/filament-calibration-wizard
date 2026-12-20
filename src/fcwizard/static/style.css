@@ -118,3 +118,8 @@ form.logsd input[type="date"] { width: auto; }
 details.logother { margin-top: 0.8rem; }
 .credits { font-size: 0.85rem; margin: 0.6rem 0 1rem; line-height: 1.4; }
 ul.credit-list li { margin: 0.3rem 0; }
+
+/* slicer profile menu */
+form.profilemenu { align-items: center; }
+form.profilemenu select { width: auto; }
+.small { font-size: .9em; }

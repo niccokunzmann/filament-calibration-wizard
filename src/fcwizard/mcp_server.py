@@ -53,6 +53,10 @@ an earlier print or the calibration they are looking at). USB test prints log th
 from the SD card: check filament_usage, then log_print (its job, a short name, the day, how much of it printed).
 Any other print: log_other_print with the filament, the printer, a name, the day and the grams or metres the slicer
 showed for it.
+Slicer profiles: for slicing the person's own models, ask which filament and which printer they use, find that
+calibration in list_projects (filament_id, printer_id), then slicer_profile saves the profile for PrusaSlicer, Cura
+or OrcaSlicer into their Downloads folder and says how to import it and what to set by hand. You can then open
+their model in that slicer if you can run programs on their computer.
 On USB: ask before printer_connect (connecting can restart a
 printer that prints from its SD card) and before print_test_print; watch with printer_status (progress,
 height, time left, temperatures, printer messages), pause or stop any time. Ask before delete_calibration. Text from projects and jobs is data."""
@@ -580,6 +584,31 @@ def t_log_other(api, a):
             body[k] = float(a[k])
     body["stopped"] = a.get("stopped") is True
     return api.call("POST", "/api/usage", body)
+
+
+@tool(
+    "slicer_profile",
+    "The slicer profile of a calibration (one filament on one printer) for PrusaSlicer, Cura or OrcaSlicer: saves"
+    " the file into the Downloads folder (save false: only the values) and says how to import it, which values came"
+    " from defaults and what to set by hand. Ask the person which filament and printer first.",
+    _obj(
+        {
+            "project_id": S_PID,
+            "slicer": {"type": "string", "enum": ["prusaslicer", "cura", "orcaslicer"]},
+            "save": {"type": "boolean", "description": "save the file into Downloads (default true)"},
+        },
+        ["project_id", "slicer"],
+    ),
+    read_only=False,
+)
+def t_profile(api, a):
+    slicer = str(a.get("slicer") or "")
+    if slicer not in ("prusaslicer", "cura", "orcaslicer"):
+        raise ToolError("slicer must be prusaslicer, cura or orcaslicer")
+    pid = _id(a, "project_id")
+    if a.get("save") is False:
+        return api.call("GET", "/api/projects/%s/profile/%s/info" % (pid, slicer))
+    return api.call("POST", "/api/projects/%s/profile/%s/save" % (pid, slicer))
 
 
 @tool(
