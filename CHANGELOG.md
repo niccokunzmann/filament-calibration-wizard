@@ -22,6 +22,10 @@
   (the same values you pick from), and marks your choice; before it was a fixed example picture.
 - While a USB print runs, the printer chip (top right) opens its progress with Pause, Stop and "Open its step",
   from any page; Disconnect is hidden until the print ends.
+- Filament log entries have a name and the day of the print. Prints that are not test prints (your own models)
+  can be logged too, with their filament, on the calibration page or by an AI agent (log_other_print).
+  AI agents are told to log every print and to ask which filament is loaded; after saving measurements of a
+  test print that is not logged yet, they are asked to log it.
 - Filament log: every test print printed over USB is logged when it ends, with the filament actually sent
   (a stopped print counts what was printed). A print from the SD card is logged with "Log the filament" under
   its G-code. Each calibration shows what it used; AI agents read the log (filament_usage) and can log an

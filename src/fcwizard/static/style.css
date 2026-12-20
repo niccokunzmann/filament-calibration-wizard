@@ -112,3 +112,7 @@ svg.towers { width: 100%; max-width: 640px; display: block; margin: 0 auto; back
 .done-banner { border-color: #7fae6e; background: #f1f7ec; }
 .done-banner p { margin: 0.4rem 0; }
 .skip-note { margin-top: -0.4rem; }
+form.logsd { flex-wrap: wrap; }
+form.logsd input.wide-in { width: 14rem; }
+form.logsd input[type="date"] { width: auto; }
+details.logother { margin-top: 0.8rem; }

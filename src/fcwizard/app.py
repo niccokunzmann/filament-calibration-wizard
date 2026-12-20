@@ -565,6 +565,7 @@ def _usage_base(job: dict) -> dict:
         "diameter": float(ctx["settings"].get("filament_diameter") or 1.75),
         "printer": project["printer"],
         "step": job.get("step"),
+        "name": S.BY_ID[job["step"]].title if job.get("step") in S.BY_ID else (job.get("gcode_name") or "test print"),
         "job": job["id"],
         "file": job.get("gcode_name") or (job.get("files") or {}).get("gcode"),
         "estimate": job.get("estimate") or {},
@@ -581,6 +582,7 @@ def _log_usb(base: dict, j: dict) -> dict:
         b
         | {
             "how": "usb",
+            "date": time.strftime("%Y-%m-%d", time.localtime(j.get("ended") or time.time())),
             "result": result if result in ("done", "stopped") else "failed",
             "percent": j.get("percent"),
             "metres": mm / 1000,
@@ -610,6 +612,13 @@ def job_printed(jid: str, body: dict = Body(default={})):
         raise HTTPException(400, "percent must be a number") from None
     if not 0 < percent <= 100:
         raise HTTPException(400, "percent must be between 0 and 100")
+    date = str(body.get("date") or time.strftime("%Y-%m-%d"))
+    try:
+        if datetime.date.fromisoformat(date) > datetime.date.today():
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "date must be the day it was printed, as YYYY-MM-DD (not in the future)") from None
+    name = " ".join(str(body.get("name") or "").split())[:100]
     b = _usage_base(j)
     est = b.pop("estimate")
     b.pop("diameter"), b.pop("material")
@@ -620,12 +629,81 @@ def job_printed(jid: str, body: dict = Body(default={})):
         b
         | {
             "how": "sd",
+            "date": date,
+            **({"name": name} if name else {}),
             "result": "done" if percent == 100 else "stopped",
             "percent": percent,
             "metres": (est.get("metres") or 0) * f,
             "grams": (est.get("grams") or 0) * f,
             "minutes": (est.get("minutes") or 0) * f,
             "source": "the slicer's estimate" + ("" if percent == 100 else " x %g %%" % percent),
+        }
+    )
+
+
+@app.post("/api/usage")
+def usage_log_other(body: dict = Body(...)):
+    """Log any print (e.g. your own model): which filament, its name, the day, and the filament it used
+    (grams or metres, from the slicer). It counts on the calibration of that filament on that printer, if there is one."""
+    try:
+        fil = store.get_item("filaments", str(body.get("filament_id") or ""))
+    except KeyError:
+        raise HTTPException(400, "unknown filament: take filament_id from /api/filaments") from None
+    printer = str(body.get("printer") or "")
+    if printer:
+        try:
+            store.get_item("my-printers", printer)
+        except KeyError:
+            raise HTTPException(400, "unknown printer: take it from /api/my-printers") from None
+    name = " ".join(str(body.get("name") or "").split())[:100]
+    if not name:
+        raise HTTPException(400, "give the print a name")
+    date = str(body.get("date") or time.strftime("%Y-%m-%d"))
+    try:
+        if datetime.date.fromisoformat(date) > datetime.date.today():
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "date must be the day it was printed, as YYYY-MM-DD (not in the future)") from None
+    diameter = float(_with_settings("filaments", fil).get("settings", {}).get("filament_diameter") or 1.75)
+    try:
+        grams = float(body["grams"]) if body.get("grams") not in (None, "") else None
+        metres = float(body["metres"]) if body.get("metres") not in (None, "") else None
+        minutes = float(body["minutes"]) if body.get("minutes") not in (None, "") else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "grams, metres and minutes must be numbers") from None
+    per_metre = usage.grams(1000, fil.get("type"), diameter)
+    if grams is None and metres is None:
+        raise HTTPException(400, "give the filament it used: grams or metres (the slicer shows both)")
+    if grams is None:
+        grams = metres * per_metre
+    if metres is None:
+        metres = grams / per_metre
+    if not 0 < grams <= 5000:
+        raise HTTPException(400, "grams must be between 0 and 5000")
+    how = body.get("how") if body.get("how") in ("sd", "usb", "other") else "sd"
+    project = next(
+        (
+            p["id"]
+            for p in store.list_projects()
+            if p.get("filament_id") == fil["id"] and p.get("printer_id", p.get("printer")) == printer
+        ),
+        None,
+    )
+    return usage.add(
+        {
+            "project": project,
+            "project_name": fil.get("name", ""),
+            "filament_id": fil["id"],
+            "filament_name": fil.get("name", ""),
+            "printer": printer or None,
+            "name": name,
+            "date": date,
+            "how": how,
+            "result": "stopped" if body.get("stopped") else "done",
+            "grams": grams,
+            "metres": metres,
+            "minutes": minutes,
+            "source": "entered (from the slicer)",
         }
     )
 

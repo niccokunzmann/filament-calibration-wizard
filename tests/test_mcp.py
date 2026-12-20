@@ -144,3 +144,12 @@ def test_cancel_wait(api):
     runner._update("%s" % JID, status="done")
     assert runner.get_job("%s" % JID)["status"] == "cancelled"
     runner._jobs.pop(JID, None)  # other tests expect no such job
+
+
+def test_agents_are_told_to_log_every_print_with_the_right_filament():
+    from fcwizard import mcp_server as M
+
+    names = {t["name"] for t in M.TOOLS}
+    assert {"filament_usage", "log_print", "log_other_print"} <= names
+    text = M.INSTRUCTIONS.lower()
+    assert "every print" in text and "which filament" in text and "never guess" in text

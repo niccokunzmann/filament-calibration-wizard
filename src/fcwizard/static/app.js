@@ -96,18 +96,38 @@ async function home() {
 async function usageCard(pid) {
   const box = document.getElementById("usage");
   if (!box) return;
-  const u = await api("/usage?project=" + encodeURIComponent(pid));
-  const t = u.summary.total;
+  const [u, p] = await Promise.all([api("/usage?project=" + encodeURIComponent(pid)), api("/projects/" + pid)]);
+  const t = u.summary.total, today = new Date().toISOString().slice(0, 10);
+  const other = `<details class="logother"><summary>Log another print with ${esc(p.name)} on this printer</summary>
+    <form id="logother" class="row logsd">
+      <label>Name <input name="name" maxlength="100" class="wide-in" required placeholder="e.g. phone holder"></label>
+      <label>on <input name="date" type="date" value="${today}" max="${today}"></label>
+      <label><input name="grams" inputmode="decimal" size="5" required> g</label>
+      <label><input name="minutes" inputmode="decimal" size="5"> min</label>
+      <button class="secondary">Log it</button><span id="logothermsg" class="muted"></span></form>
+    <small class="muted">The grams are in the slicer's summary of the G-code. A print that stopped early: the part that printed.</small></details>`;
+  const wire = () => {
+    const f = box.querySelector("#logother");
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      try {
+        await api("/usage", {method: "POST", body: JSON.stringify({filament_id: p.filament_id, printer: p.printer_id || p.printer, name: f.name.value, date: f.date.value, grams: f.grams.value, minutes: f.minutes.value})});
+        usageCard(pid);
+      } catch (err) { box.querySelector("#logothermsg").textContent = err.message; }
+    };
+  };
   if (!u.entries.length) {
-    box.innerHTML = '<p class="muted">No prints logged yet. USB prints are logged when they end; for a print from the SD card press “Log the filament” under its G-code.</p>';
+    box.innerHTML = '<p class="muted">No prints logged yet. USB prints are logged when they end; for a print from the SD card press “Log the filament” under its G-code.</p>' + other;
+    wire();
     return;
   }
   box.innerHTML = `<p><b>${esc(t.grams)} g</b> (${esc(t.metres)} m) in ${esc(t.prints)} print${t.prints === 1 ? "" : "s"}, ${esc(estText({minutes: t.minutes}))}.</p>
-    <table class="usage"><thead><tr><th>When</th><th>Test print</th><th>How</th><th>Result</th><th>Filament</th><th></th></tr></thead><tbody>
-    ${u.entries.map((e) => `<tr><td>${esc(e.time.replace("T", " ").slice(0, 16))}</td><td>${esc(e.file || e.step || "")}</td>
+    <table class="usage"><thead><tr><th>Date</th><th>Print</th><th>How</th><th>Result</th><th>Filament</th><th></th></tr></thead><tbody>
+    ${u.entries.map((e) => `<tr><td>${esc(e.date || e.time.slice(0, 10))}</td><td title="${esc(e.file || "")}">${esc(e.name || e.file || e.step || "")}</td>
       <td>${e.how === "usb" ? "USB" : "SD card"}</td><td>${esc(e.result)}${e.percent != null && e.result !== "done" ? " (" + esc(e.percent) + " %)" : ""}</td>
       <td title="${esc(e.source || "")}">${esc(e.grams)} g · ${esc(e.metres)} m</td>
-      <td><button class="link" data-rm="${esc(e.id)}" title="Remove this entry">×</button></td></tr>`).join("")}</tbody></table>`;
+      <td><button class="link" data-rm="${esc(e.id)}" title="Remove this entry">×</button></td></tr>`).join("")}</tbody></table>${other}`;
+  wire();
   box.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => {
     if (!(await ask("Remove this entry from the filament log?", {ok: "Remove", danger: true}))) return;
     await api("/usage/" + b.dataset.rm, {method: "DELETE"});
@@ -469,6 +489,8 @@ function printIt(jid, j) {
       <li>Put the card in the printer, choose the file on its screen and start.</li>
       <li>When it is done, continue with <b>2. What you see</b> below.</li></ol>
     ${j.estimate ? `<form id="logsd" class="row logsd"><span>Printed it from the SD card?</span>
+      <label>Name <input name="name" value="${esc(document.querySelector("main h1")?.textContent?.replace(" (optional)", "") || "")}" maxlength="100" class="wide-in"></label>
+      <label>on <input name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" max="${new Date().toISOString().slice(0, 10)}"></label>
       <label><input name="percent" value="100" inputmode="decimal" size="4"> % of it printed</label>
       <button class="secondary">Log the filament</button><span id="logsdmsg" class="muted"></span></form>` : ""}`;
   box.innerHTML = `<h2>Print it</h2>
@@ -483,8 +505,8 @@ function printIt(jid, j) {
   if (lf) lf.onsubmit = async (ev) => {
     ev.preventDefault();
     try {
-      const e = await api(`/jobs/${jid}/printed`, {method: "POST", body: JSON.stringify({percent: Number(lf.percent.value)})});
-      box.querySelector("#logsdmsg").textContent = `Logged: ${e.grams} g.`;
+      const e = await api(`/jobs/${jid}/printed`, {method: "POST", body: JSON.stringify({percent: Number(lf.percent.value), name: lf.name.value, date: lf.date.value})});
+      box.querySelector("#logsdmsg").textContent = `Logged “${e.name}” on ${e.date}: ${e.grams} g.`;
     } catch (err) { box.querySelector("#logsdmsg").textContent = err.message; }
   };
   const usbBox = box.querySelector('[data-p="usb"]');
@@ -738,7 +760,8 @@ async function about(tab) {
       <p class="muted">Every agent starts the same command: <code>flatpak run --command=fcw-mcp ${MCP_APP}</code>. Switch on "Allow AI agents" above first.</p>
       <h3>An agent can do what you can do in the app</h3><ul><li>add printers, start and delete calibrations (it asks you before deleting)</li>
         <li>make test prints (3D model, slicing, safety check), wait for them, cancel them and save them to your Downloads folder</li>
-        <li>save measurements you tell it, read the settings found and how to enter them into Cura, PrusaSlicer or OrcaSlicer, export the profile</li>
+        <li>log every print in the filament log, asking you which filament is loaded</li>
+      <li>save measurements you tell it, read the settings found and how to enter them into Cura, PrusaSlicer or OrcaSlicer, export the profile</li>
         <li>show any page in this window</li>
         <li>on USB: connect (after asking you), use the printer buttons (home, preheat, cool down, E-steps, Linear Advance), print a checked test print, watch it, pause, resume or stop it</li></ul>
       <h3>An agent cannot</h3><ul><li>run programs or commands, or read and write files on your computer</li>

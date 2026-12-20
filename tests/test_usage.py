@@ -45,6 +45,11 @@ def test_log_api_and_summary(tmp_path):
     assert c.get("/api/usage").json()["entries"] == []
     e = c.post("/api/jobs/%s/printed" % jid, json={"percent": 50}).json()
     assert e["how"] == "sd" and e["grams"] == 2.0 and e["result"] == "stopped" and e["project"] == p["id"]
+    assert e["name"] == "Extrusion multiplier (flow)" and e["date"] == time.strftime("%Y-%m-%d")
+    assert c.post("/api/jobs/%s/printed" % jid, json={"date": "2999-01-01"}).status_code == 400
+    named = c.post("/api/jobs/%s/printed" % jid, json={"name": "  flow  cube ", "date": "2026-12-01"}).json()
+    assert named["name"] == "flow cube" and named["date"] == "2026-12-01"
+    c.delete("/api/usage/%s" % named["id"])
     assert c.post("/api/jobs/%s/printed" % jid, json={"percent": 0}).status_code == 400
     c.post("/api/jobs/%s/printed" % jid, json={})
     u = c.get("/api/usage?project=%s" % p["id"]).json()
@@ -73,3 +78,20 @@ def test_usb_print_logs_itself(tmp_path):
         time.sleep(0.05)
     assert ended and ended[0]["result"] == "done" and ended[0]["filament_mm"] == 100.0
     u.disconnect()
+
+
+def test_log_other_print(tmp_path):
+    os.environ["FCW_DATA"] = str(tmp_path)
+    from fastapi.testclient import TestClient
+
+    from fcwizard.app import app
+
+    c = TestClient(app)
+    p = c.post("/api/projects", json={"name": "Black PLA", "type": "PLA", "printer": "anycubic-vyper"}).json()
+    body = {"filament_id": p["filament_id"], "printer": p["printer_id"], "name": "Phone holder", "date": "2026-12-20"}
+    assert c.post("/api/usage", json=body).status_code == 400  # no grams or metres
+    assert c.post("/api/usage", json=body | {"filament_id": "nope", "grams": 5}).status_code == 400
+    assert c.post("/api/usage", json=body | {"grams": 5, "date": "2999-01-01"}).status_code == 400
+    e = c.post("/api/usage", json=body | {"metres": 10, "minutes": 95}).json()
+    assert e["project"] == p["id"] and e["name"] == "Phone holder" and round(e["grams"]) == 30
+    assert c.get("/api/usage?project=%s" % p["id"]).json()["summary"]["total"]["prints"] == 1
