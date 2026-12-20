@@ -132,6 +132,7 @@ RT_DIGIT = 2.8
 RT_GAP = 12.0
 RT_STRIP = 4.0  # width of the strip that joins the two feet
 ARGV: list[str] = []
+OWN_OPTIONS = ("--overhang-angle",)  # steps' parameters that only the models here use
 
 
 def _arg(name: str, default: float) -> float:
@@ -289,8 +290,21 @@ def _labelled_cooling() -> None:
         r, h, b = CO_D / 2, config.level_height, config.base_height
         start, step = _arg("--start-fan", 0.0), _arg("--fan-step", 10.0)
         body = cq.Workplane("XY").circle(r).extrude(config.num_levels * h).translate((0, 0, b))
+        # the fan is judged on overhangs: on the back of each level a small ledge leans out at the steepest
+        # angle the overhang test found clean (from straight up)
+        ang = math.radians(max(0.0, min(80.0, _arg("--overhang-angle", 45.0))))
+        p = min(2.0, h - 0.8)
+        reach = min(4.0, p * math.tan(ang))
         for i in range(config.num_levels):
             body = _engrave_round(cq, body, _label(start + i * step), r, b + i * h + h / 2)
+            z1 = b + i * h + h
+            ledge = (
+                cq.Workplane("YZ")
+                .polyline([(r - 1.0, z1 - p), (r - 1.0, z1), (r + reach, z1), (r, z1 - p)])
+                .close()
+                .extrude(3.0, both=True)
+            )
+            body = body.union(ledge)
         return cq.Workplane("XY").circle(r + 2.0).extrude(b).union(body)
 
     cm._make_cooling_tower = make
@@ -466,6 +480,10 @@ def main() -> int:
     cut = argv.index("--extra-slicer-args") if "--extra-slicer-args" in argv else len(argv)
     argv = argv[:cut] + extra + argv[cut:]
     ARGV[:] = argv
+    for own in OWN_OPTIONS:  # this app's model options: not for the filament-calibrator tool
+        if own in argv:
+            i = argv.index(own)
+            del argv[i : i + 2]
     if not tool.endswith("_cli") or not tool.replace("_", "").isalnum():
         print("unknown tool %r" % tool, file=sys.stderr)
         return 2

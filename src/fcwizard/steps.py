@@ -914,7 +914,10 @@ STEPS: list[Step] = [
             "If overhangs droop early, raise the fan or lower the temperature and print again.",
         ],
         params=[
-            Param("angles", "Angles", "floats", "degrees from straight up (0-90)", suggest=lambda c: "30,35,40,45,50,55,60,65,70")
+            Param(
+                "angles", "Angles", "floats", "degrees from straight up (0-90)", suggest=lambda c: "30,35,40,45,50,55,60,65,70"
+            ),
+            Param("fan_speed", "Fan", "int", "%", min=0, max=100, suggest=lambda c: int(c["settings"].get("fan_percent", 100))),
         ],
         model={
             "labelled_overhang": True,
@@ -938,7 +941,7 @@ STEPS: list[Step] = [
                 "Look underneath: pick the steepest surface that is still smooth, without droops or loose lines.",
             )
         ],
-        file_params=lambda p: "%g-%gdeg" % (min(nums(p["angles"])), max(nums(p["angles"]))),
+        file_params=lambda p: "%g-%gdeg-fan%s" % (min(nums(p["angles"])), max(nums(p["angles"])), p.get("fan_speed", 100)),
         audit={"no_air": True},
     ),
     Step(
@@ -964,8 +967,23 @@ STEPS: list[Step] = [
         model={"labelled_cooling": True, "args": ["--level-height", "3"]},
         slicer=NO_INFILL,
         why="More fan gives cleaner overhangs and bridges but weaker layers.",
-        how=["The fan speed changes level by level.", "Pick the lowest fan speed with clean overhangs."],
+        how=[
+            "Do the overhang test first: every level here has a small overhang at the steepest angle it found clean "
+            "(45° until then).",
+            "The fan speed changes level by level; its % is on the front of each level.",
+            "Pick the lowest fan speed whose overhangs on the back are still clean.",
+        ],
         params=[
+            Param(
+                "overhang_angle",
+                "Overhang angle",
+                "float",
+                "degrees from straight up",
+                min=0,
+                max=80,
+                step=5,
+                suggest=lambda c: float(c["settings"].get("max_overhang_deg", 45)),
+            ),
             Param("start_fan", "Lowest fan", "int", "%", min=0, max=100, suggest=lambda c: 0),
             Param("end_fan", "Highest fan", "int", "%", min=0, max=100, suggest=lambda c: 100),
             Param("fan_step", "Step", "int", "%", min=5, max=50, suggest=lambda c: 10),
