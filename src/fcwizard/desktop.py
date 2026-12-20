@@ -243,7 +243,8 @@ def main() -> int:
     if not server_only and already_open():
         return 0
     port = free_port()
-    start_server(port, agents=not server_only)  # a test server never takes over the agents' socket
+    # tests (a server only, or the window test) never take over the agents' socket of the open app
+    start_server(port, agents=not (server_only or os.environ.get("FCW_WINDOW_TEST")))
     url = "http://127.0.0.1:%d/" % port
     if server_only:  # keep serving, print the address
         print(url, flush=True)

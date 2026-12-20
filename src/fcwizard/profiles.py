@@ -126,7 +126,7 @@ def build(project: dict, settings: dict, printer, program: str) -> tuple[str, by
     defaults = (
         []
         if "nozzle_temperature" in settings
-        else ["nozzle temperature %g °C (%s default: not calibrated yet)" % (nozzle, project.get("type") or "PLA")]
+        else ["nozzle temperature %g °C (%s default)" % (nozzle, project.get("type") or "PLA")]
     )
     bed = int(settings.get("bed_temperature", pre["bed"]))
     stamp = "Made by Filament Calibration %s on %s from the calibration %r." % (
