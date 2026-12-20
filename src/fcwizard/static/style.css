@@ -103,3 +103,8 @@ table.found td { padding: .2rem .6rem .2rem 0; }
 pre.cmd { max-height: none; align-items: flex-start; }
 pre.cmd code { white-space: pre-wrap; word-break: break-all; flex: 1; }
 input.prefilled { background: #eef6e8; }
+form.logsd { align-items: center; gap: 0.6rem; margin-top: 0.8rem; }
+form.logsd input { width: 4rem; }
+table.usage { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+table.usage th, table.usage td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #e6dcd0; }
+button.link { background: none; border: none; color: #8a5a2b; cursor: pointer; padding: 0 0.3rem; font-size: 1.1rem; }

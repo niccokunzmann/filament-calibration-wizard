@@ -22,6 +22,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import usage
+
 BAUD = 115200
 TEMP_RE = re.compile(r"\b(T|B)(\d*):\s*(-?[\d.]+)\s*/\s*(-?[\d.]+)")
 
@@ -120,6 +122,8 @@ class Printer:
         self.log: collections.deque = collections.deque(maxlen=200)
         self.temps = {"nozzle": None, "nozzle_target": None, "bed": None, "bed_target": None}
         self.firmware = ""
+        self._extruded: list[float] = []
+        self._on_end = None
         self.collect: list[str] | None = None
         self.state = "connecting"
         self.error = ""
@@ -259,10 +263,13 @@ class Printer:
         return out
 
     # -- printing ---------------------------------------------------------------------------
-    def print_file(self, path: Path, label: str, levels: list | None = None) -> None:
+    def print_file(self, path: Path, label: str, levels: list | None = None, on_end=None) -> None:
+        """Stream a G-code file; on_end(job) is called when it ends (done, stopped or failed)."""
         if self.state != "idle":
             raise UsbError("the printer is busy (%s)" % self.state)
         lines = [c for c in (clean(x) for x in path.read_text(errors="replace").splitlines()) if c]
+        self._extruded = usage.extrusion(lines)
+        self._on_end = on_end
         self._pause.clear()
         self._stop.clear()
         self.job = {
@@ -307,7 +314,13 @@ class Printer:
         except UsbError as e:
             j["result"] = "failed: %s" % e
         j["ended"] = time.time()
+        j["filament_mm"] = round(self._extruded[j["done"] - 1], 1) if j["done"] else 0.0
         self.state = "idle" if self.alive else self.state
+        if self._on_end is not None:
+            try:
+                self._on_end(dict(j))
+            except Exception:  # the log must never break the printer connection
+                pass
 
     def pause(self) -> None:
         if self.state == "printing":

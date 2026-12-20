@@ -92,6 +92,29 @@ async function home() {
 }
 
 // ------------------------------------------------------------------ a filament: the steps
+// The filament usage log of one calibration: USB prints log themselves, SD card prints from the job's button.
+async function usageCard(pid) {
+  const box = document.getElementById("usage");
+  if (!box) return;
+  const u = await api("/usage?project=" + encodeURIComponent(pid));
+  const t = u.summary.total;
+  if (!u.entries.length) {
+    box.innerHTML = '<p class="muted">No prints logged yet. USB prints are logged when they end; for a print from the SD card press “Log the filament” under its G-code.</p>';
+    return;
+  }
+  box.innerHTML = `<p><b>${esc(t.grams)} g</b> (${esc(t.metres)} m) in ${esc(t.prints)} print${t.prints === 1 ? "" : "s"}, ${esc(estText({minutes: t.minutes}))}.</p>
+    <table class="usage"><thead><tr><th>When</th><th>Test print</th><th>How</th><th>Result</th><th>Filament</th><th></th></tr></thead><tbody>
+    ${u.entries.map((e) => `<tr><td>${esc(e.time.replace("T", " ").slice(0, 16))}</td><td>${esc(e.file || e.step || "")}</td>
+      <td>${e.how === "usb" ? "USB" : "SD card"}</td><td>${esc(e.result)}${e.percent != null && e.result !== "done" ? " (" + esc(e.percent) + " %)" : ""}</td>
+      <td title="${esc(e.source || "")}">${esc(e.grams)} g · ${esc(e.metres)} m</td>
+      <td><button class="link" data-rm="${esc(e.id)}" title="Remove this entry">×</button></td></tr>`).join("")}</tbody></table>`;
+  box.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => {
+    if (!(await ask("Remove this entry from the filament log?", {ok: "Remove", danger: true}))) return;
+    await api("/usage/" + b.dataset.rm, {method: "DELETE"});
+    usageCard(pid);
+  });
+}
+
 async function project(pid) {
   const p = await api("/projects/" + pid);
   setCrumbs([[p.name, null]]);
@@ -123,9 +146,11 @@ async function project(pid) {
     <p class="muted">"printer" steps are shared by every filament on this printer, "filament" steps by every printer with this filament.</p>
     <h2>Settings found so far</h2>
     ${settings.length ? `<table class="found">${settings.map(([k, v]) => `<tr><td><a href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">${esc(k.replaceAll("_", " "))}</a></td><td><b>${esc(v)}</b></td><td><a class="muted" href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">How to set it in Cura and others →</a></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}
+    <h2>Filament used</h2><div id="usage"><p class="muted">…</p></div>
     <p class="row"><a class="button" href="/api/projects/${esc(pid)}/export.yaml">Download the profile (YAML)</a>
       <button class="secondary" id="del">Delete this filament</button></p>
     <div class="card muted">${esc(p.printer_profile.notes || "")}</div>`;
+  usageCard(pid);
   document.getElementById("del").onclick = async () => {
     if (!(await ask(`Delete “${p.name}” and all its results?`, {ok: "Delete", danger: true}))) return;
     await api("/projects/" + pid, {method: "DELETE"});
@@ -510,7 +535,18 @@ async function watchJob(jid, done) {
         ${files.stl ? `<a class="button secondary" href="/api/jobs/${jid}/files/${encodeURIComponent(files.stl)}">Download STL</a>` : ""}</p>
       ${j.levels ? `<p class="muted">Levels from the bottom: ${j.levels.map(esc).join(", ")}</p>` : ""}
       ${files.gcode ? '<div id="printit" class="printit"></div>' : ""}
+      ${files.gcode && j.estimate ? `<form id="logsd" class="row logsd"><span>Printed it from the SD card?</span>
+        <label><input name="percent" value="100" inputmode="decimal" size="4"> % of it printed</label>
+        <button class="secondary">Log the filament</button><span id="logsdmsg" class="muted"></span></form>` : ""}
 `;
+    const lf = document.getElementById("logsd");
+    if (lf) lf.onsubmit = async (ev) => {
+      ev.preventDefault();
+      try {
+        const e = await api(`/jobs/${jid}/printed`, {method: "POST", body: JSON.stringify({percent: Number(lf.percent.value)})});
+        document.getElementById("logsdmsg").textContent = `Logged: ${e.grams} g.`;
+      } catch (err) { document.getElementById("logsdmsg").textContent = err.message; }
+    };
     if (files.gcode) printIt(jid, j);
     applyPrefill((j.prefill || {})[CURRENT_STEP]);
     if (done) done();

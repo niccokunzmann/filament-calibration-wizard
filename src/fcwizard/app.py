@@ -11,6 +11,7 @@ import datetime
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 import yaml
@@ -18,7 +19,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, botprotect, printers, runner, slicer_guide, store, usb
+from . import __version__, botprotect, printers, runner, slicer_guide, store, usage, usb
 from . import steps as S
 
 STATIC = Path(__file__).parent / "static"
@@ -476,10 +477,6 @@ def main() -> None:
     uvicorn.run(served, host=a.host, port=a.port, proxy_headers=True)
 
 
-if __name__ == "__main__":
-    main()
-
-
 # -- the printer on USB (desktop app only: FCW_USB=1) ----------------------------------------------
 USB = usb.Usb()
 
@@ -555,6 +552,91 @@ def usb_action(body: dict = Body(...)):
         raise HTTPException(400, str(e)) from None
 
 
+def _usage_base(job: dict) -> dict:
+    """What the filament log needs to know about a test print."""
+    project = store.get(job["project"])
+    ctx = runner.context(project, _printer(project["printer"]))
+    return {
+        "project": project["id"],
+        "project_name": project.get("name", ""),
+        "filament_id": project.get("filament_id") or project["id"],
+        "filament_name": project.get("name", ""),
+        "material": project.get("type") or "PLA",
+        "diameter": float(ctx["settings"].get("filament_diameter") or 1.75),
+        "printer": project["printer"],
+        "step": job.get("step"),
+        "job": job["id"],
+        "file": job.get("gcode_name") or (job.get("files") or {}).get("gcode"),
+        "estimate": job.get("estimate") or {},
+    }
+
+
+def _log_usb(base: dict, j: dict) -> dict:
+    b = dict(base)
+    b.pop("estimate")
+    diameter, material = b.pop("diameter"), b.pop("material")
+    mm = float(j.get("filament_mm") or 0)
+    result = j.get("result") or "ended"
+    return usage.add(
+        b
+        | {
+            "how": "usb",
+            "result": result if result in ("done", "stopped") else "failed",
+            "percent": j.get("percent"),
+            "metres": mm / 1000,
+            "grams": usage.grams(mm, material, diameter),
+            "minutes": ((j.get("ended") or time.time()) - j.get("started", time.time())) / 60,
+            "source": "the filament sent to the printer over USB",
+        }
+    )
+
+
+@app.get("/api/usage")
+def usage_log(project: str | None = None):
+    """The filament usage log, newest first, with totals overall, per filament and per calibration."""
+    items = usage.entries(project)
+    return {"entries": list(reversed(items)), "summary": usage.summary(items)}
+
+
+@app.post("/api/jobs/{jid}/printed")
+def job_printed(jid: str, body: dict = Body(default={})):
+    """The person printed this test print from the SD card (or another way): log its filament from the estimate."""
+    j = job(jid)
+    if j.get("status") != "done" or not (j.get("files") or {}).get("gcode"):
+        raise HTTPException(400, "only a finished test print with a G-code can be logged")
+    try:
+        percent = float(body.get("percent", 100))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "percent must be a number") from None
+    if not 0 < percent <= 100:
+        raise HTTPException(400, "percent must be between 0 and 100")
+    b = _usage_base(j)
+    est = b.pop("estimate")
+    b.pop("diameter"), b.pop("material")
+    if not est:
+        raise HTTPException(400, "this G-code has no filament estimate")
+    f = percent / 100
+    return usage.add(
+        b
+        | {
+            "how": "sd",
+            "result": "done" if percent == 100 else "stopped",
+            "percent": percent,
+            "metres": (est.get("metres") or 0) * f,
+            "grams": (est.get("grams") or 0) * f,
+            "minutes": (est.get("minutes") or 0) * f,
+            "source": "the slicer's estimate" + ("" if percent == 100 else " x %g %%" % percent),
+        }
+    )
+
+
+@app.delete("/api/usage/{eid}")
+def usage_remove(eid: str):
+    if not usage.remove(eid):
+        raise HTTPException(404, "no such entry")
+    return {"ok": True}
+
+
 @app.post("/api/usb/print")
 def usb_print(body: dict = Body(...)):
     """Print a test print this app generated, only if the safety check passed."""
@@ -570,7 +652,8 @@ def usb_print(body: dict = Body(...)):
         p = USB.need()
         if p.profile is not None and p.profile.id != job["printer"]:
             raise usb.UsbError("this G-code is for the %s" % job["printer"])
-        p.print_file(runner.job_dir(job["id"]) / name, job["gcode_name"], job.get("levels"))
+        base = _usage_base(job)
+        p.print_file(runner.job_dir(job["id"]) / name, job["gcode_name"], job.get("levels"), on_end=lambda j: _log_usb(base, j))
     except usb.UsbError as e:
         raise HTTPException(400, str(e)) from None
     return USB.status()
@@ -586,3 +669,7 @@ def usb_control(what: str):
     except usb.UsbError as e:
         raise HTTPException(400, str(e)) from None
     return USB.status()
+
+
+if __name__ == "__main__":
+    main()
