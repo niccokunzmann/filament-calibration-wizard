@@ -846,6 +846,7 @@ async function about(tab) {
       <h3>An agent can do what you can do in the app</h3><ul><li>add printers, start and delete calibrations (it asks you before deleting)</li>
         <li>make test prints (3D model, slicing, safety check), wait for them, cancel them and save them to your Downloads folder</li>
         <li>log every print in the filament log, asking you which filament is loaded</li>
+        <li>close or restart the app (for a new version), never while a USB print runs</li>
       <li>save measurements you tell it, read the settings found and how to enter them into Cura, PrusaSlicer or OrcaSlicer, export the profile</li>
         <li>show any page in this window</li>
         <li>on USB: connect (after asking you), use the printer buttons (home, preheat, cool down, E-steps, Linear Advance), print a checked test print, watch it, pause, resume or stop it</li></ul>
