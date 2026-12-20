@@ -14,6 +14,8 @@
 - The printer chip says when a printer is found (and whether it needs permission), and an open printer dialog
   shows a printer as soon as it is plugged in.
 - Licenses longer than three lines are folded: the first line, the full text on a click.
+- The AI agents page shows how to add the app to Claude Code, OpenAI Codex, Gemini CLI, VS Code (GitHub
+  Copilot), Cursor, and to OpenCode with an open model running on your computer (Ollama).
 
 ## 0.2.0 (2026-12-19)
 

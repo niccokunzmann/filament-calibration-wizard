@@ -566,6 +566,42 @@ window.fcwNotice = (text) => {
 // ------------------------------------------------------------------ about
 const REPO = "https://github.com/niccokunzmann/filament-calibration-wizard";
 const MCP_CMD = "claude mcp add filament-calibration -- flatpak run --command=fcw-mcp io.github.niccokunzmann.FilamentCalibrationWizard";
+// How to add this app (a local MCP server started with flatpak) to popular agents.
+const MCP_APP = "io.github.niccokunzmann.FilamentCalibrationWizard";
+const MCP_ARGS = ["run", "--command=fcw-mcp", MCP_APP];
+const MCP_JSON = (top, extra = {}) => JSON.stringify({[top]: {"filament-calibration": {...extra, command: "flatpak", args: MCP_ARGS}}}, null, 2);
+const AGENTS = [
+  {id: "claude", name: "Claude Code", url: "https://code.claude.com/docs/en/mcp",
+    steps: ["Run once in a terminal:"], code: MCP_CMD,
+    after: "In Claude Code, /mcp shows the server and its tools."},
+  {id: "codex", name: "OpenAI Codex", url: "https://developers.openai.com/codex/mcp",
+    steps: ["Run once in a terminal (the CLI, the IDE extension and the ChatGPT desktop app share this setting):"],
+    code: "codex mcp add filament-calibration -- flatpak run --command=fcw-mcp " + MCP_APP,
+    alt: ["Or add to ~/.codex/config.toml:", '[mcp_servers.filament-calibration]\ncommand = "flatpak"\nargs = ["run", "--command=fcw-mcp", "' + MCP_APP + '"]'],
+    after: "codex mcp list shows it."},
+  {id: "gemini", name: "Gemini CLI", url: "https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md",
+    steps: ["Add this to ~/.gemini/settings.json (merge it with what is there):"], code: MCP_JSON("mcpServers"),
+    after: "In Gemini CLI, /mcp shows the server and its tools."},
+  {id: "vscode", name: "VS Code (GitHub Copilot)", url: "https://code.visualstudio.com/docs/copilot/customization/mcp-servers",
+    steps: ["Run once in a terminal:"],
+    code: "code --add-mcp '" + JSON.stringify({name: "filament-calibration", command: "flatpak", args: MCP_ARGS}) + "'",
+    alt: ["Or in .vscode/mcp.json of a project:", MCP_JSON("servers", {type: "stdio"})],
+    after: "Use it in the Copilot chat in agent mode; the tools button lists it."},
+  {id: "cursor", name: "Cursor", url: "https://docs.cursor.com/context/mcp",
+    steps: ["Add this to ~/.cursor/mcp.json (for every project) or .cursor/mcp.json (for one):"], code: MCP_JSON("mcpServers"),
+    after: "Settings > MCP shows whether it is connected."},
+  {id: "open", name: "Open model (OpenCode + Ollama)", url: "https://opencode.ai/docs/mcp-servers/",
+    steps: ["Everything on your computer, with an open model: install Ollama (ollama.com) and OpenCode (opencode.ai).",
+      "Download a model that can use tools, e.g.: ollama pull qwen3:8b",
+      "Put this into ~/.config/opencode/opencode.json:"],
+    code: JSON.stringify({
+      "$schema": "https://opencode.ai/config.json",
+      provider: {ollama: {npm: "@ai-sdk/openai-compatible", name: "Ollama (local)",
+        options: {baseURL: "http://localhost:11434/v1"}, models: {"qwen3:8b": {name: "Qwen3 8B"}}}},
+      mcp: {"filament-calibration": {type: "local", command: ["flatpak", ...MCP_ARGS], enabled: true}},
+    }, null, 2),
+    after: "Start opencode and choose the model with /models. Small models use tools less reliably: an 8B model is about the smallest that works; bigger is better."},
+];
 
 async function about(tab) {
   tab = tab || "about";
@@ -590,12 +626,18 @@ async function about(tab) {
   } else if (tab === "agents") {
     const s = await api("/settings");
     body = s.desktop ? `<div class="card"><h2>Let AI agents use this app</h2>
-      <p>An AI agent (for example Claude Code) can help you through the steps: read your filaments and measurements,
-        make test prints, show a step in this window, and watch, pause or stop a print on USB. It talks to this app
-        over MCP (Model Context Protocol), only on this computer.</p>
+      <p>An AI agent can help you through the steps: read your filaments and measurements, make test prints, show
+        pages in this window and work with the printer on USB. It talks to this app over MCP (Model Context Protocol),
+        only on this computer. Any agent that supports MCP works.</p>
       <p><label class="switch"><input type="checkbox" id="agents" ${s.agents ? "checked" : ""}> Allow AI agents</label></p>
-      <p>Add the app to the agent once:</p>
-      <pre class="cmd"><code>${esc(MCP_CMD)}</code><button type="button" class="secondary small" data-copy="${esc(MCP_CMD)}">Copy</button></pre>
+      <h3>Add the app to your agent once</h3>
+      <div class="tabs agent-tabs">${AGENTS.map((g, i) => `<button type="button" class="tab${i ? "" : " on"}" data-t="${g.id}">${esc(g.name)}</button>`).join("")}</div>
+      ${AGENTS.map((g, i) => `<div data-p="${g.id}"${i ? " hidden" : ""}>
+        ${g.steps.map((s) => `<p>${esc(s)}</p>`).join("")}
+        <pre class="cmd"><code>${esc(g.code)}</code><button type="button" class="secondary small" data-copy="${esc(g.code)}">Copy</button></pre>
+        ${g.alt ? `<p>${esc(g.alt[0])}</p><pre class="cmd"><code>${esc(g.alt[1])}</code><button type="button" class="secondary small" data-copy="${esc(g.alt[1])}">Copy</button></pre>` : ""}
+        <p class="muted">${esc(g.after)} <a href="${g.url}" rel="noopener noreferrer">${esc(g.name)}: MCP documentation</a></p></div>`).join("")}
+      <p class="muted">Every agent starts the same command: <code>flatpak run --command=fcw-mcp ${MCP_APP}</code>. Switch on "Allow AI agents" above first.</p>
       <h3>An agent can do what you can do in the app</h3><ul><li>add printers, start and delete calibrations (it asks you before deleting)</li>
         <li>make test prints (3D model, slicing, safety check), wait for them, cancel them and save them to your Downloads folder</li>
         <li>save measurements you tell it, read the settings found and how to enter them into Cura, PrusaSlicer or OrcaSlicer, export the profile</li>
@@ -627,6 +669,16 @@ async function about(tab) {
   document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
     try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; } catch (e) { b.textContent = "Select and copy it"; }
   });
+  const at = document.querySelector(".agent-tabs");
+  if (at) {
+    const card = at.parentElement;
+    at.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+      at.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+      card.querySelectorAll(":scope > [data-p]").forEach((x) => x.hidden = x.dataset.p !== t.dataset.t);
+      localStorage.setItem("agent", t.dataset.t);
+    });
+    at.querySelector(`.tab[data-t="${localStorage.getItem("agent")}"]`)?.click();
+  }
   const sw = document.getElementById("agents");
   if (sw) sw.onchange = async () => {
     await api("/settings", {method: "PUT", body: JSON.stringify({agents: sw.checked})});
