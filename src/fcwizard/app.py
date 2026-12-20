@@ -11,6 +11,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -306,6 +307,62 @@ def preview(pid: str, sid: str, params: str = "{}"):
     return FileResponse(path, media_type="model/stl", filename="%s-preview.stl" % step.short, headers={"X-Model-Key": key})
 
 
+@app.get("/api/jobs")
+def jobs(project: str | None = None, step: str | None = None, limit: int = 20):
+    """Recent test print jobs (newest first), for debugging: status, safety check result, files."""
+    keep = ("id", "project", "step", "status", "params", "created", "finished", "gcode_name", "files", "error")
+    return [
+        {k: j.get(k) for k in keep if j.get(k) is not None}
+        | {"safety_check_ok": (j.get("audit") or {}).get("ok"), "errors": ((j.get("audit") or {}).get("errors") or [])[:3]}
+        for j in runner.list_jobs(project, step, limit)
+    ]
+
+
+@app.get("/api/jobs/{jid}/debug")
+def job_debug(jid: str):
+    """Everything about a job: the full safety check report, the slicer log, the keep-out areas and every file
+    (with its size, its place on disk and how to read or save it)."""
+    j = job(jid)
+    d = runner.job_dir(jid)
+    files = [f | {"read": "/api/jobs/%s/raw/%s" % (jid, f["name"]), "path": str(d / f["name"])} for f in runner.job_files(jid)]
+    return j | {"job_dir": str(d), "all_files": files}
+
+
+@app.get("/api/jobs/{jid}/raw/{name}")
+def job_raw(jid: str, name: str, start: int = 1, lines: int = 200, download: bool = False):
+    """Lines of a job's file (also a rejected G-code), numbered from 1; download=true sends the whole file.
+    A rejected G-code keeps its .gcode.rejected name so it cannot be mistaken for one to print."""
+    try:
+        path = runner.job_file_path(jid, name)
+    except KeyError:
+        raise HTTPException(404, "no such file in this job (see /api/jobs/%s/debug)" % jid) from None
+    if download:
+        return FileResponse(path, media_type="application/octet-stream", filename=name)
+    if name.endswith(".stl"):
+        raise HTTPException(400, "a 3D model is not text: use download=true")
+    start, lines = max(1, int(start)), max(1, min(int(lines), 1000))
+    out, total = [], 0
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for total, ln in enumerate(fh, 1):
+            if start <= total < start + lines:
+                out.append(ln.rstrip("\n"))
+    return {"name": name, "start": start, "total_lines": total, "lines": out}
+
+
+@app.post("/api/jobs/{jid}/raw/{name}/save")
+def job_raw_save(jid: str, name: str):
+    """Copy any file of a job (also a rejected G-code, under its .rejected name) into the Downloads folder."""
+    try:
+        path = runner.job_file_path(jid, name)
+    except KeyError:
+        raise HTTPException(404, "no such file in this job") from None
+    dst = downloads_dir()
+    dst.mkdir(parents=True, exist_ok=True)
+    target = dst / ("%s-%s" % (jid[:8], name) if name == "job.json" else name)
+    shutil.copyfile(path, target)
+    return {"saved": str(target)}
+
+
 @app.get("/api/jobs/{jid}")
 def job(jid: str):
     try:
@@ -486,7 +543,7 @@ def ui_screenshot():
 @app.get("/api/jobs/{jid}/files/{name}")
 def job_file(jid: str, name: str):
     j = job(jid)
-    if name not in (j.get("files") or {}).values():
+    if name not in (j.get("files") or {}).values() or not name.endswith((".gcode", ".stl")):
         raise HTTPException(404, "no such file (a G-code that failed the safety check cannot be downloaded)")
     if name.endswith(".gcode"):
         _need_current(j)

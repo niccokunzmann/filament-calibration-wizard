@@ -11,7 +11,8 @@ the app is not open, it runs the same calibration code itself, without window an
 An agent can do what the person can do in the app: printers, filaments and calibrations (add, read,
 delete), make test prints (3D model, slicing, safety check), wait for them, cancel them and save them to
 the Downloads folder, save measurements, read how to put each setting into Cura, PrusaSlicer or
-OrcaSlicer, export the profile, show any page in the window, and on USB: connect, the printer's buttons
+OrcaSlicer, export the profile, show any page in the window, debug test prints (every job's safety check
+report, slicer log and files, also rejected G-code, read by line or saved to Downloads), and on USB: connect, the printer's buttons
 (home, preheat, cool down, motors off, extrude, E-steps, Linear Advance), print a checked test print, watch,
 pause, resume and safely stop it.
 What it cannot do: run commands, read or write files by path, send its own G-code or printer commands
@@ -357,6 +358,74 @@ def t_make(api, a):
 )
 def t_job(api, a):
     return _job_view(api.call("GET", "/api/jobs/%s" % _id(a, "job_id")))
+
+
+_FILE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,200}$")
+
+
+def _fname(a: dict) -> str:
+    n = str(a.get("name") or "")
+    if not _FILE.match(n) or ".." in n:
+        raise ValueError("name: a file name from job_details (all_files)")
+    return n
+
+
+@tool(
+    "list_jobs",
+    "Recent test print jobs, newest first, for debugging: status (done, rejected, failed, cancelled), parameters,"
+    " files and the first safety check errors. Optional: project_id and step_id to see one step's jobs.",
+    _obj({"project_id": S_PID, "step_id": S_SID, "limit": {"type": "integer", "minimum": 1, "maximum": 200}}),
+)
+def t_list_jobs(api, a):
+    q = {k: v for k, v in (("project", a.get("project_id")), ("step", a.get("step_id")), ("limit", a.get("limit") or 20)) if v}
+    for k in ("project", "step"):
+        if k in q and not _ID.match(str(q[k])):
+            raise ValueError("%s_id: letters, digits, - and _" % k)
+    return api.call("GET", "/api/jobs?" + urllib.parse.urlencode(q))
+
+
+@tool(
+    "job_details",
+    "Everything about one test print job, to find out why it failed or was rejected: the full safety check report"
+    " (errors, warnings, notes, the options it checked with), the slicer's log, the parameters, the model's identity,"
+    " keep-out areas (e.g. the press-fit slot no travel may cross, in bed coordinates) and every file of the job with"
+    " its size and place on disk (also a rejected G-code). Read files with read_job_file, save them with save_job_file.",
+    _obj({"job_id": S_JID}, ["job_id"]),
+)
+def t_job_details(api, a):
+    return api.call("GET", "/api/jobs/%s/debug" % _id(a, "job_id"))
+
+
+@tool(
+    "read_job_file",
+    "Read numbered lines of a file of a test print job (G-code, a rejected G-code, job.json), e.g. around the line a"
+    " safety check error names: start_line (from 1) and lines (at most 1000).",
+    _obj(
+        {
+            "job_id": S_JID,
+            "name": {"type": "string", "description": "file name from job_details (all_files)"},
+            "start_line": {"type": "integer", "minimum": 1},
+            "lines": {"type": "integer", "minimum": 1, "maximum": 1000},
+        },
+        ["job_id", "name"],
+    ),
+)
+def t_read_job_file(api, a):
+    q = urllib.parse.urlencode({"start": int(a.get("start_line") or 1), "lines": int(a.get("lines") or 200)})
+    r = api.call("GET", "/api/jobs/%s/raw/%s?%s" % (_id(a, "job_id"), urllib.parse.quote(_fname(a)), q))
+    r["lines"] = ["%d: %s" % (r["start"] + i, ln) for i, ln in enumerate(r["lines"])]
+    return r
+
+
+@tool(
+    "save_job_file",
+    "Copy any file of a test print job into the person's Downloads folder for a closer look (a rejected G-code keeps"
+    " its .gcode.rejected name: it is for finding the problem, never for printing). Returns where it was saved.",
+    _obj({"job_id": S_JID, "name": {"type": "string", "description": "file name from job_details"}}, ["job_id", "name"]),
+    read_only=False,
+)
+def t_save_job_file(api, a):
+    return api.call("POST", "/api/jobs/%s/raw/%s/save" % (_id(a, "job_id"), urllib.parse.quote(_fname(a))))
 
 
 @tool(

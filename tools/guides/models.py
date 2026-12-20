@@ -35,8 +35,13 @@ for st in S.STEPS:
             "top": parts.TOP,
             "wedge_height": parts.WEDGE_HEIGHT,
             "taper": parts.TAPER,
-            "wedge_shift": parts.SLOT_LENGTH + parts.END_WALL + 5.0 - parts.WEDGE_BACK,
+            "wedge_shift": parts.SLOT_LENGTH
+            + parts.END_WALL
+            + 5.0
+            - parts.press_fit_layout(params["slot_width"], params["scale_min"], params["scale_max"])["wedge_back"],
         }
+    if st.own == "peg_fit":  # where the block's holes and the pegs are, for putting two pegs in
+        spec[st.id]["pegs"] = dict(parts.peg_fit_layout(float(params["hole"])), gaps=st.levels(params))
     print("model", st.id, stl.stat().st_size, "bytes", flush=True)
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "spec.json").write_text(json.dumps(spec, indent=1))

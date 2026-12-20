@@ -93,3 +93,13 @@ def test_fan_test_has_an_overhang_on_every_level_at_the_overhang_tests_angle():
     assert len(tops) >= int(top // 3) - 1, tops  # one on (nearly) every 3 mm level
     reach = max(y for _, y, _ in ledge) - r
     assert reach == pytest.approx(2.0, abs=0.3)  # 45 deg from straight up: out as far as it goes up
+
+
+def test_bridges_share_their_pillars_and_start_at_5_mm():
+    st, p, pts = build("bridging")
+    spans = [float(x) for x in p["spans"].split(",")]
+    assert spans[0] == 5
+    cfg = S.BY_ID["bridging"].model["config"]
+    xs = [x for x, y, z in pts]
+    # n spans, n + 1 pillars side by side (no pillar pairs with gaps between them)
+    assert max(xs) - min(xs) == pytest.approx(sum(spans) + (len(spans) + 1) * cfg["pillar_width"], abs=0.05)

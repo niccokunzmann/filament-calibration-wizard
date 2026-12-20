@@ -79,9 +79,14 @@ MARKS = {
     "tolerance-pegs": [("p%d" % i, "num", str(i), None) for i in range(1, 7)]
     + [("reading", "caption", "Pegs: the big lower jaws around the peg, here peg 4", None)],
     "press-fit": [
-        ("mark", "ok", "read here: +0.2", (-150, 70)),
+        ("mark", "ok", "read here: 0.2", (-150, 70)),
         ("edge", "tag", "front edge of the block", (-120, -80)),
-        ("mark", "caption", "Read the scale at the block's front edge: here +0.2 mm (small marks: 0.1 mm)", None),
+        ("mark", "caption", "Read at the block's edge: here 0.2 mm (marks: 0.1 mm)", None),
+    ],
+    "peg-fit": [
+        ("top", "ok", "from the top: gap on the tab", (-130, -70)),
+        ("side", "tag", "from the side", (150, 70)),
+        ("top", "caption", "The peg that holds: its gap is on its tab", None),
     ],
     "temperature-best": [
         ("best", "ok", "best level", (140, 0)),

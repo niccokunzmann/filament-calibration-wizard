@@ -372,23 +372,37 @@ def _labelled_overhang() -> None:
 
 
 def _labelled_bridges() -> None:
+    """Bridges in one row that share their pillars: n spans need n + 1 pillars (not 2 n). The top is one
+    bar over all pillars, so each gap is bridged; the base is a strip that joins the pillars, with a small
+    tab in front of each gap that has its span on it."""
     bm = importlib.import_module("filament_calibrator.bridge_model")
-    orig = bm._make_bridge_test
+
+    def width(config):
+        return sum(config.spans) + (len(config.spans) + 1) * config.pillar_width
 
     def make(config):
         cq = bm.cq
-        body = orig(config)
-        front = -(config.pillar_depth / 2 + config.base_margin)
-        x = -bm._total_pairs_width(config) / 2
-        for span in config.spans:  # a small tab in front of each pair with its span on it
-            pw = bm._pair_width(config, span)
-            cx = x + pw / 2
-            tab = cq.Workplane("XY").center(cx, front - 2.2).rect(min(pw, 9.0), 4.6).extrude(config.base_height)
-            body = body.union(tab).union(_raised_top(cq, _label(span), cx, front - 2.2, config.base_height))
-            x += pw + config.pillar_width
-        return body
+        pw, pd, b = config.pillar_width, config.pillar_depth, config.base_height
+        total = width(config)
+        body = cq.Workplane("XY").box(total, pd, b, centered=(True, True, False))
+        x = -total / 2
+        body = body.union(bm._make_pillar(config, x + pw / 2))
+        front = -pd / 2
+        for span in config.spans:
+            cx = x + pw + span / 2
+            x += pw + span
+            body = body.union(bm._make_pillar(config, x + pw / 2))
+            tab = cq.Workplane("XY").center(cx, front - 2.2).rect(min(span + pw, 9.0), 4.6).extrude(b)
+            body = body.union(tab).union(_raised_top(cq, _label(span), cx, front - 2.2, b))
+        top = (
+            cq.Workplane("XY")
+            .box(total, pd, config.bridge_thickness, centered=(True, True, False))
+            .translate((0, 0, b + config.pillar_height))
+        )
+        return body.union(top)
 
     bm._make_bridge_test = make
+    bm._total_pairs_width = lambda config: width(config) - 2 * config.pillar_width
 
 
 def _labelled_tolerance() -> None:

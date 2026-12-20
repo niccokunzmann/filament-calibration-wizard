@@ -553,6 +553,65 @@ def press_fit(spec, reading=0.2):
     render("press-fit", anchors, {"reading": reading})
 
 
+def peg_fit(spec):
+    """Stage 2: the middle peg pushed into the hole from the top (turned over, tab up) and the next one
+    into the hole from the side."""
+    reset()
+    n = spec["pegs"]
+    d, (bx, by, bz) = n["hole"], n["block"]
+    tab_w, tab_d = n["tab"]
+    tt, pl = n["tab_t"], n["peg_length"]
+    gaps = n["gaps"]
+    i_top = len(gaps) // 2
+    i_side = min(i_top + 1, len(gaps) - 1)
+    obs = [
+        import_stl(spec["stl"]),
+        import_stl(spec["stl"], (0.88, 0.74, 0.56, 1)),
+        import_stl(spec["stl"], (0.88, 0.74, 0.56, 1)),
+    ]
+    vs = verts(obs[0])
+    lo, hi = bbox(vs)
+    tall = [v.x for v in vs if v.z > tt + pl + 0.5]  # only the block is taller than the pegs
+    turned = sum(tall) / len(tall) > (lo.x + hi.x) / 2
+    for ob in obs:
+        ob.rotation_euler.z = math.pi if turned else 0.0
+        ob.location = (hi.x if turned else -lo.x, (lo.y + hi.y) / 2 if turned else -(lo.y + hi.y) / 2, -lo.z)
+    bpy.context.view_layer.update()
+
+    def tab_x(i):
+        return n["first_tab_x"] + i * n["pitch"]
+
+    drop_verts(obs[0], lambda v: v.x > bx + 1)
+    for ob, i in ((obs[1], i_top), (obs[2], i_side)):
+        x0 = tab_x(i)
+        drop_verts(ob, lambda v, x0=x0: not (x0 - 0.5 < v.x < x0 + tab_w + 0.5))
+    tab_y0 = -(lo.y + hi.y) / 2 * 0  # tabs are centred on y = 0 in the model
+
+    def peg_axis(i):
+        pd = d - gaps[i]
+        return tab_x(i) + tab_w / 2, tab_d / 2 - pd / 2 - n["peg_y_from_tab_back"] + tab_y0
+
+    # top: turn the peg over (tab up) and push it 7 mm into the hole from the top
+    cx, cy = peg_axis(i_top)
+    flip = Matrix.Rotation(math.pi, 4, "X")
+    tip = bz - 7.0
+    obs[1].matrix_world = Matrix.Translation((n["top_x"] - cx, cy, tip + tt + pl)) @ flip @ obs[1].matrix_world
+    # side: the peg lies along +Y and goes 6 mm into the hole from the front (-Y) face, towards the camera
+    cx, cy = peg_axis(i_side)
+    turn = Matrix.Rotation(-math.pi / 2, 4, "X")  # +Z (the peg) -> +Y
+    obs[2].matrix_world = (
+        Matrix.Translation((n["side_x"] - cx, -by / 2 + 6.0 - tt - pl, bz / 2 + cy)) @ turn @ obs[2].matrix_world
+    )
+    bpy.context.view_layer.update()
+    anchors = {
+        "top": (n["top_x"], 0, tip + pl + tt),  # the turned-over tab, with its gap
+        "side": (n["side_x"], -by / 2 - pl + 6.0 - tt, bz / 2),
+    }
+    pts = [Vector((x, y, z)) for x in (-2, bx + 2) for y in (-by / 2 - pl - 2, by / 2 + 2) for z in (0, bz + pl + 2)]
+    camera((bx / 2, 0, bz / 2), (-1.0, -0.55, 0.8), points=pts, lens=60, margin=1.08)
+    render("peg-fit", anchors, {"top": gaps[i_top], "side": gaps[i_side]})
+
+
 def main():
     if ONLY is None:  # pictures without a test print
         diameter()
@@ -566,6 +625,8 @@ def main():
         tolerance(SPEC["tolerance"], False)
     if "press_fit" in SPEC:
         press_fit(SPEC["press_fit"])
+    if "peg_fit" in SPEC:
+        peg_fit(SPEC["peg_fit"])
     if "temperature" in SPEC:
         t = SPEC["temperature"]
         tower("temperature", t, best=len(t["levels"]) // 2, base=1.0, bad=(0, len(t["levels"]) - 1), strings=temperature_strings)
@@ -615,10 +676,18 @@ def side_by_side(step, spec):
         parts = face_parts(
             ob, lambda p: all((q.y > edge if side > 0 else q.y < edge) for q in p) and max(q.z for q in p) > lo.z + 1.5
         )
-    else:  # the bridges: the top faces, one per pair of pillars
+    else:  # the bridges: one bar on pillars that neighbours share; a part is the bar over one gap
         side = -1
-        sel = [v for v in vs if v.z > hi.z - 0.3]
-        parts = face_parts(ob, lambda p: all(q.z > hi.z - 0.3 for q in p))
+        up = [v for v in vs if v.z > lo.z + 2]
+        under = max(z for z in {round(v.z, 2) for v in up} if z < hi.z - 0.2)  # the bar's underside
+        edges = []
+        # the outer sides of the end pillars are one face with the bar's ends: add them
+        for x in sorted({round(v.x, 2) for v in up if abs(v.z - under) < 0.02} | {round(lo.x, 2), round(hi.x, 2)}):
+            if not edges or x - edges[-1] > 0.05:
+                edges.append(x)
+        # edges: left and right side of each pillar; the gaps are between one pillar's right and the next's left
+        parts = [(edges[2 * i + 1], edges[2 * i + 2]) for i in range((len(edges) - 2) // 2)]
+        sel = [v for v in vs if v.z > under - 0.05]
     n = len(spec["levels"])
     best = min(len(parts) - 1, n // 2)
     x0, x1 = parts[best]

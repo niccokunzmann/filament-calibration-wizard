@@ -1,9 +1,9 @@
 {
  "anycubic-i3-mega": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 31
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -25,10 +25,15 @@
    "metres": 0.72,
    "minutes": 24
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 77
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 98
+   "grams": 4.8,
+   "metres": 1.62,
+   "minutes": 48
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -73,9 +78,9 @@
  },
  "anycubic-kobra": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 29
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -97,10 +102,15 @@
    "metres": 0.72,
    "minutes": 22
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 73
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 94
+   "grams": 4.8,
+   "metres": 1.62,
+   "minutes": 46
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -145,9 +155,9 @@
  },
  "anycubic-vyper": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 31
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 25
   },
   "cooling": {
    "grams": 2.2,
@@ -169,10 +179,15 @@
    "metres": 0.72,
    "minutes": 24
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 78
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 99
+   "grams": 4.9,
+   "metres": 1.63,
+   "minutes": 50
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -217,9 +232,9 @@
  },
  "artillery-genius": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 29
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -241,10 +256,15 @@
    "metres": 0.72,
    "minutes": 22
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 73
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 94
+   "grams": 4.8,
+   "metres": 1.62,
+   "minutes": 46
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -289,9 +309,9 @@
  },
  "artillery-sidewinder-x1": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 29
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -313,10 +333,15 @@
    "metres": 0.72,
    "minutes": 22
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 73
+  },
   "plate_overhang_bridge": {
-   "grams": 11.9,
-   "metres": 3.97,
-   "minutes": 95
+   "grams": 4.9,
+   "metres": 1.63,
+   "minutes": 46
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -361,9 +386,9 @@
  },
  "creality-cr-10": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 31
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 25
   },
   "cooling": {
    "grams": 2.2,
@@ -385,10 +410,15 @@
    "metres": 0.72,
    "minutes": 24
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 77
+  },
   "plate_overhang_bridge": {
-   "grams": 11.9,
-   "metres": 3.97,
-   "minutes": 98
+   "grams": 4.9,
+   "metres": 1.63,
+   "minutes": 49
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -433,9 +463,9 @@
  },
  "creality-ender-3": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 31
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -457,10 +487,15 @@
    "metres": 0.72,
    "minutes": 24
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 77
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 98
+   "grams": 4.8,
+   "metres": 1.62,
+   "minutes": 48
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -505,9 +540,9 @@
  },
  "creality-ender-3-s1": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 29
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -529,10 +564,15 @@
    "metres": 0.72,
    "minutes": 22
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 73
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 94
+   "grams": 4.8,
+   "metres": 1.62,
+   "minutes": 46
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -577,9 +617,9 @@
  },
  "creality-ender-3-v2": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 31
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -601,10 +641,15 @@
    "metres": 0.72,
    "minutes": 24
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 77
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 98
+   "grams": 4.8,
+   "metres": 1.62,
+   "minutes": 48
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -649,9 +694,9 @@
  },
  "creality-ender-5": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 31
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -673,10 +718,15 @@
    "metres": 0.72,
    "minutes": 24
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 77
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 98
+   "grams": 4.8,
+   "metres": 1.62,
+   "minutes": 48
   },
   "plate_size_fit": {
    "grams": 12.5,
@@ -721,9 +771,9 @@
  },
  "elegoo-neptune-2": {
   "bridging": {
-   "grams": 3.3,
-   "metres": 1.11,
-   "minutes": 31
+   "grams": 2.8,
+   "metres": 0.93,
+   "minutes": 24
   },
   "cooling": {
    "grams": 2.2,
@@ -745,10 +795,15 @@
    "metres": 0.72,
    "minutes": 24
   },
+  "peg_fit": {
+   "grams": 8.3,
+   "metres": 2.78,
+   "minutes": 77
+  },
   "plate_overhang_bridge": {
-   "grams": 11.8,
-   "metres": 3.97,
-   "minutes": 98
+   "grams": 4.8,
+   "metres": 1.62,
+   "minutes": 48
   },
   "plate_size_fit": {
    "grams": 12.5,

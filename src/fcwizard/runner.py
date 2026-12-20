@@ -228,11 +228,28 @@ def part_params(step: S.Step, params: dict, ctx: dict) -> dict:
     return {p.id: (params if p is step else clean_params(p, {}, ctx)) for p in plate_parts(step)}
 
 
+def own_options(part: S.Step, params: dict, ctx: dict) -> dict:
+    """The options of an own part (fcwizard.parts) from the step's parameters."""
+    if part.own == "press_fit":
+        return {
+            "slot_width": float(params["slot_width"]),
+            "low": float(params["scale_min"]),
+            "high": float(params["scale_max"]),
+            "center": S.expected_gap(ctx)[0],
+        }
+    if part.own == "peg_fit":
+        return {"hole": float(params["hole"]), "gaps": S.peg_gaps(params)}
+    raise ValueError("unknown own part %s" % part.own)
+
+
 def _part_stl(part: S.Step, params: dict, ctx: dict, work: Path, call) -> tuple[Path, dict | None]:
     work.mkdir(parents=True, exist_ok=True)
-    if part.own == "press_fit":
+    if part.own:
         stl, keep = work / "part.stl", work / "keepout.json"
-        call([sys.executable, "-m", "fcwizard.parts", "press_fit", str(stl), str(keep), fmt(params["slot_width"])], work)
+        call(
+            [sys.executable, "-m", "fcwizard.parts", part.own, str(stl), str(keep), json.dumps(own_options(part, params, ctx))],
+            work,
+        )
         return stl, json.loads(keep.read_text())
     argv = build_argv(part, params, ctx, work)
     call(
@@ -480,6 +497,35 @@ def _save(job: dict) -> None:
     (d / "job.json").write_text(json.dumps(job, indent=1))
 
 
+def list_jobs(project: str | None = None, step: str | None = None, limit: int = 20) -> list[dict]:
+    """The newest test print jobs first, optionally of one calibration and step (for debugging)."""
+    out = []
+    root = data_dir() / "jobs"
+    for f in root.glob("*/job.json") if root.exists() else []:
+        try:
+            j = get_job(f.parent.name)
+        except (KeyError, ValueError):
+            continue
+        if (project and j.get("project") != project) or (step and j.get("step") != step):
+            continue
+        out.append(j)
+    out.sort(key=lambda j: j.get("created") or 0, reverse=True)
+    return out[: max(1, min(int(limit), 200))]
+
+
+def job_files(jid: str) -> list[dict]:
+    """Every file a job keeps (its 3D model, its G-code or the rejected one, job.json), with sizes."""
+    d = job_dir(jid)
+    return [{"name": p.name, "bytes": p.stat().st_size} for p in sorted(d.iterdir()) if p.is_file()] if d.exists() else []
+
+
+def job_file_path(jid: str, name: str) -> Path:
+    """A file of a job by its name (only files the job keeps, no paths)."""
+    if name not in {f["name"] for f in job_files(jid)}:
+        raise KeyError(name)
+    return job_dir(jid) / name
+
+
 def get_job(jid: str) -> dict:
     with _lock:
         if jid in _jobs:
@@ -703,7 +749,7 @@ def _run(jid: str, step: S.Step, params: dict, ctx: dict) -> None:
         gpath.rename(gpath.with_suffix(".gcode.rejected"))
         status = "rejected"
     shutil.rmtree(work, ignore_errors=True)
-    _update(jid, status=status, log=log, files=files, audit=rep, finished=time.time())
+    _update(jid, status=status, log=log, files=files, audit=rep, keepouts=keeps, finished=time.time())
 
 
 MODEL_VERSION = _model_code_version()

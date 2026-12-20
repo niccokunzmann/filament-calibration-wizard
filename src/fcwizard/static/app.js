@@ -383,6 +383,7 @@ async function stepPage(pid, sid) {
   const shared = st.scope === "printer" ? `It belongs to your printer (${esc(p.my_printer?.name || p.printer_profile.name)}), so every filament on it shares it.`
     : st.scope === "filament" ? "It belongs to the filament, so every printer with it shares it." : "";
   main.innerHTML = `
+    ${(st.stages || []).length > 1 ? `<div class="tabs stage-tabs">${st.stages.map((s, i) => `<a class="tab ${s.id === sid ? "on" : ""}" href="#/f/${esc(pid)}/${esc(s.id)}">Stage ${i + 1}: ${esc(s.title.replace(/^.*?: /, ""))}</a>`).join("")}</div>` : ""}
     <h1>${esc(st.title)}${st.optional ? ' <span class="muted">(optional)</span>' : ""}</h1>
     <p>${esc(st.why)}</p>
     ${rec.status === "done" ? `<div class="card done-banner"><p><b>✓ Already done</b>${rec.updated ? " on " + esc(String(rec.updated).replace("T", " ").slice(0, 16)) : ""}: ${esc(rec.computed?.summary || "")}</p>
@@ -398,6 +399,7 @@ async function stepPage(pid, sid) {
         ${st.tunes.too_high ? `<li><b>${esc(st.tunes.too_high.split(":")[0])}:</b>${esc(st.tunes.too_high.split(":").slice(1).join(":"))}</li>` : ""}</ul>` : ""}
     </div>` : ""}
     ${st.warning ? `<div class="card bad">${esc(st.warning)}</div>` : ""}
+    ${(st.explain || []).length ? `<div class="card explain"><h2>What you measure and how it is worked out</h2>${st.explain.map((x) => `<p>${esc(x)}</p>`).join("")}</div>` : ""}
     <div class="card"><h2>How</h2><ol class="how">${st.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ol>
       ${(st.parts || []).length ? `<p>On this plate: ${st.parts.map((x) => `<a href="#/f/${esc(pid)}/${esc(x.id)}">${esc(x.title)}</a>`).join(", ")}. Each part has the settings it has on its own page.</p>` : ""}
       ${(st.plates || []).length ? `<p class="muted">Or print it together with other tests: ${st.plates.map((x) => `<a href="#/f/${esc(pid)}/${esc(x.id)}">${esc(x.title)}</a>`).join(", ")}. Then measure it here.</p>` : ""}</div>

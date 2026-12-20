@@ -153,3 +153,54 @@ def test_agents_are_told_to_log_every_print_with_the_right_filament():
     assert {"filament_usage", "log_print", "log_other_print"} <= names
     text = M.INSTRUCTIONS.lower()
     assert "every print" in text and "which filament" in text and "never guess" in text
+
+
+def test_agents_can_debug_a_rejected_job(tmp_path, monkeypatch):
+    """A rejected test print can be listed, inspected, read line by line and saved, but only by file name."""
+    monkeypatch.setenv("FCW_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from fastapi.testclient import TestClient
+
+    from fcwizard import app as A
+    from fcwizard import runner
+
+    jid = "1" * 32
+    d = runner.job_dir(jid)
+    d.mkdir(parents=True)
+    (d / "t.gcode.rejected").write_text("".join("G1 X%d\n" % i for i in range(1, 51)))
+    job = {
+        "id": jid,
+        "project": "p",
+        "step": "press_fit",
+        "status": "rejected",
+        "created": 1.0,
+        "files": {"stl": "t.stl", "rejected": "t.gcode.rejected"},  # even if listed
+        "audit": {"ok": False, "errors": ["1 travel moves cross the keep-out area"], "warnings": []},
+    }
+    (d / "job.json").write_text(json.dumps(job))
+    monkeypatch.setattr(A, "downloads_dir", lambda: tmp_path / "Downloads")
+    c = TestClient(A.app)
+
+    class Api:
+        def call(self, method, url, body=None, raw=False, timeout=60):
+            r = c.request(method, url, json=body)
+            assert r.status_code < 400, r.text
+            return r.json()
+
+    api = Api()
+    jobs = M.t_list_jobs(api, {"step_id": "press_fit"})
+    assert jobs[0]["id"] == jid and jobs[0]["status"] == "rejected" and "keep-out" in jobs[0]["errors"][0]
+    det = M.t_job_details(api, {"job_id": jid})
+    assert {"t.gcode.rejected", "job.json"} <= {f["name"] for f in det["all_files"]}
+    assert det["audit"]["errors"]
+    r = M.t_read_job_file(api, {"job_id": jid, "name": "t.gcode.rejected", "start_line": 10, "lines": 3})
+    assert r["lines"] == ["10: G1 X10", "11: G1 X11", "12: G1 X12"] and r["total_lines"] == 50
+    s = M.t_save_job_file(api, {"job_id": jid, "name": "t.gcode.rejected"})
+    assert (tmp_path / "Downloads" / "t.gcode.rejected").exists() and s["saved"].endswith(".rejected")
+    # no paths: only the names of the job's own files
+    for bad in ("../job.json", "/etc/passwd", "..", "a/b"):
+        with pytest.raises((ValueError, M.ToolError)):
+            M.t_read_job_file(api, {"job_id": jid, "name": bad})
+    assert c.get("/api/jobs/%s/raw/%s" % (jid, "other.txt")).status_code == 404
+    # a rejected G-code still cannot be downloaded as a print
+    assert c.get("/api/jobs/%s/files/t.gcode.rejected" % jid).status_code in (404, 409)

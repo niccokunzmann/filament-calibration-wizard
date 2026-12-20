@@ -74,7 +74,17 @@ def test_press_fit_model(tmp_path):
     pytest.importorskip("cadquery")
     stl, keep = tmp_path / "p.stl", tmp_path / "k.json"
     subprocess.run(
-        [sys.executable, "-m", "fcwizard.parts", "press_fit", str(stl), str(keep), "10"], check=True, capture_output=True
+        [
+            sys.executable,
+            "-m",
+            "fcwizard.parts",
+            "press_fit",
+            str(stl),
+            str(keep),
+            '{"slot_width": 10, "low": -0.3, "high": 0.7}',
+        ],
+        check=True,
+        capture_output=True,
     )
     t = plate.read_stl(stl).reshape(-1, 3)
     k = json.loads(keep.read_text())
@@ -87,3 +97,40 @@ def test_plates_reference_print_steps():
         for p in st.parts:
             assert S.BY_ID[p].kind == "print" and not S.BY_ID[p].parts
     assert S.BY_ID["press_fit"].compute({"reading": "0.15"}, {})["settings"]["slide_fit_gap_mm"] == pytest.approx(0.35)
+
+
+def test_peg_fit_model(tmp_path):
+    pytest.importorskip("cadquery")
+    stl, keep = tmp_path / "p.stl", tmp_path / "k.json"
+    out = subprocess.run(
+        [sys.executable, "-m", "fcwizard.parts", "peg_fit", str(stl), str(keep), '{"hole": 8, "gaps": [0.1, 0.2, 0.3]}'],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    t = plate.read_stl(stl).reshape(-1, 3)
+    assert t[:, 2].min() == pytest.approx(0, abs=1e-6) and t[:, 2].max() == pytest.approx(14, abs=0.01)  # the block
+    rep = json.loads(out.stdout.split("REPORT", 1)[1])
+    assert rep["peg_diameters_mm"] == [7.9, 7.8, 7.7]
+    assert json.loads(keep.read_text()) is None
+
+
+def test_press_fit_scale_is_centred_on_the_holes_and_pegs_result():
+    ctx = {"settings": {"peg_offset_mm": 0.12, "hole_offset_mm": -0.18}}
+    assert S.expected_gap(ctx)[0] == pytest.approx(0.3)
+    p = {q.name: q.suggest(ctx) for q in S.BY_ID["press_fit"].params}
+    assert (p["scale_min"], p["scale_max"]) == (pytest.approx(-0.2), pytest.approx(0.8))
+    assert S.expected_gap({"settings": {}})[0] == 0.2  # not measured: a usual value
+    assert any("cos" in x for x in S.BY_ID["press_fit"].explain(ctx))  # the slant is explained
+
+
+def test_peg_fit_centres_the_pegs_on_the_wedge_reading():
+    st = S.BY_ID["peg_fit"]
+    ctx = {"settings": {"press_fit_gap_mm": 0.25, "peg_offset_mm": 0.1, "hole_offset_mm": -0.1}}
+    p = {q.name: q.suggest(ctx) for q in st.params}
+    assert st.levels(p) == [0.15, 0.2, 0.25, 0.3, 0.35]
+    out = st.compute({"best_top": "0.2", "best_side": "0.3"}, ctx)
+    assert out["settings"]["press_fit_gap_mm"] == pytest.approx(0.2)
+    assert out["settings"]["press_fit_gap_side_mm"] == pytest.approx(0.3)
+    assert out["summary"].startswith("A peg must be 0.20 mm smaller than the hole from the top")
+    assert S.BY_ID["press_fit"].stages == st.stages == ["press_fit", "peg_fit"]

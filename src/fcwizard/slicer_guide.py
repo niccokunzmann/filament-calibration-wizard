@@ -490,6 +490,7 @@ GUIDES = {
     "peg_offset_mm": ("Pegs and outer sizes", pegs),
     "xy_compensation_mm": ("XY compensation", xy_comp),
     "press_fit_gap_mm": ("Press fit gap", fit("press")),
+    "press_fit_gap_side_mm": ("Press fit gap, holes from the side", fit("press")),
     "slide_fit_gap_mm": ("Sliding fit gap", fit("slide")),
     "loose_fit_gap_mm": ("Loose fit gap", fit("loose")),
 }

@@ -10,6 +10,7 @@ and a function that turns the results into slicer settings."""
 
 from __future__ import annotations
 
+import math
 import re
 import statistics
 from collections.abc import Callable
@@ -210,6 +211,13 @@ TUNES = {
         "Gap too small: parts do not go together, or crack when you press them.",
         "Gap too big: parts wobble and fall apart.",
     ),
+    "peg_fit": Tunes(
+        "Gap between a peg and its hole, checked with real pegs (your CAD models: peg = hole - gap)",
+        ["parts fit", "stronger joints"],
+        "Pegs you design go into their holes firmly by hand, from the top and from the side.",
+        "Gap too small: the peg does not go in, or the part cracks.",
+        "Gap too big: the peg wobbles and falls out.",
+    ),
     "bridging": Tunes(
         "Longest bridge without support (and bridge speed/fan)",
         ["fewer supports", "faster", "cleaner"],
@@ -252,6 +260,10 @@ class Step:
     own: str | None = None
     # A plate: these steps' test parts printed together; each is measured in its own step
     parts: list[str] = field(default_factory=list)
+    # How the result is worked out, for this calibration: explain(ctx, params) -> list of sentences
+    explain: Callable | None = None
+    # Steps that belong together, e.g. ["press_fit", "peg_fit"]: shown as stage tabs on each page
+    stages: list[str] = field(default_factory=list)
 
     def public(self, ctx) -> dict:
         return {
@@ -276,6 +288,8 @@ class Step:
             "pictures": [{"src": "/static/guides/" + p.file, "caption": p.caption} for p in self.pictures],
             "default_levels": self.default_levels(ctx),
             "credits": credits_for(self),
+            "explain": self.explain(ctx) if self.explain else [],
+            "stages": [{"id": s, "title": BY_ID[s].title} for s in self.stages],
         }
 
     def default_levels(self, ctx):
@@ -438,17 +452,92 @@ def c_shrink(res, ctx):
     return {"settings": s, "summary": "; ".join(out) or "Measure the arms."}
 
 
+TAPER_DEG = math.degrees(math.atan(0.05))  # the press-fit wedge: 1:20 per side
+
+
+def expected_gap(ctx) -> tuple[float, str]:
+    """How much smaller a peg must be drawn than its hole, predicted by the holes-and-pegs test:
+    pegs print bigger by peg_offset, holes smaller by -hole_offset, so the gap = peg_offset - hole_offset."""
+    s = ctx.get("settings", {})
+    po, ho = s.get("peg_offset_mm"), s.get("hole_offset_mm")
+    if po is None or ho is None:
+        return 0.2, "Holes and pegs is not measured yet, so the middle of the scale is 0.2 mm, a usual value."
+    po, ho = float(po), float(ho)
+    g = po - ho
+    return round(g, 2), (
+        "From Holes and pegs: pegs print %+.2f mm, holes %+.2f mm (diameter). A peg drawn as big as its hole "
+        "comes out %.2f mm too big for it, so the middle of the scale is %.2f mm." % (po, ho, g, g)
+    )
+
+
+def fit_settings(g):
+    return {"press_fit_gap_mm": r(g), "slide_fit_gap_mm": r(g + 0.2), "loose_fit_gap_mm": r(g + 0.4)}
+
+
+def fit_sentence(g, where=""):
+    return "A peg must be %.2f mm smaller than the hole%s (negative values mean bigger, which is unlikely)." % (g, where)
+
+
 def c_press_fit(res, ctx):
     reading = res.get("reading")
     if reading in (None, ""):
         return {}
     g = float(reading)
-    s = {"press_fit_gap_mm": r(g), "slide_fit_gap_mm": r(g + 0.2), "loose_fit_gap_mm": r(g + 0.4)}
     return {
-        "settings": s,
-        "summary": "Gap in the model, both sides together: %.2f mm to press together, %.2f mm to slide, %.2f mm loose"
-        % (g, g + 0.2, g + 0.4),
+        "settings": fit_settings(g),
+        "summary": fit_sentence(g) + " Measured with the wedge; check it with real pegs in stage 2.",
     }
+
+
+def c_peg_fit(res, ctx):
+    top, side = res.get("best_top"), res.get("best_side")
+    if top in (None, "") and side in (None, ""):
+        return {}
+    s, out = {}, []
+    if top not in (None, ""):
+        s.update(fit_settings(float(top)))
+        out.append(fit_sentence(float(top), " from the top"))
+    if side not in (None, ""):
+        s["press_fit_gap_side_mm"] = r(float(side))
+        out.append(fit_sentence(float(side), " from the side (a hole lying on its side)"))
+    return {"settings": s, "summary": " ".join(out)}
+
+
+def stage1_gap(ctx):
+    """The gap stage 1 (the wedge) found, or the predicted one."""
+    g = ctx.get("settings", {}).get("press_fit_gap_mm")
+    return float(g) if g is not None else expected_gap(ctx)[0]
+
+
+def explain_press_fit(ctx):
+    g, why = expected_gap(ctx)
+    return [
+        "What you read: how much smaller a peg must be drawn than its hole (the diameter, both sides together) "
+        "so that the printed peg goes in firmly by hand.",
+        why,
+        "The wedge narrows 1:20 on each side (%.2f°). Pushed in 1 mm further, it is 0.1 mm wider where it meets "
+        "the block, so each small mark is 1 mm of travel = 0.1 mm of gap. The scale already has this in it: "
+        "read the number, do not convert it." % TAPER_DEG,
+        "Across the slanted wall the gap is cos %.2f° = 0.9988 of the reading: 0.001 mm less for 1 mm, far below "
+        "what a printer makes. Read to the nearest mark: ±0.05 mm. Stage 2 checks the value with real pegs." % TAPER_DEG,
+    ]
+
+
+def peg_gaps(p):
+    c, st, n = float(p["center"]), float(p["gap_step"]), int(p["count"])
+    return [round(c + (i - (n - 1) / 2) * st, 3) for i in range(n)]
+
+
+def explain_peg_fit(ctx):
+    g = stage1_gap(ctx)
+    src = "the wedge (stage 1)" if ctx.get("settings", {}).get("press_fit_gap_mm") is not None else "Holes and pegs"
+    return [
+        "The pegs are drawn smaller than the hole by the gap on their tab: peg diameter = hole - gap. "
+        "The middle peg has the gap from %s: %.2f mm; the others are a little smaller and bigger." % (src, g),
+        "Push each peg into the hole from the top and into the hole from the side, by hand. The right one goes in "
+        "firmly and stays; the next smaller one is loose, the next bigger one does not go in.",
+        "Holes from the side are less round (their top is a bridge), so they get their own value.",
+    ]
 
 
 def c_tolerance(res, ctx):
@@ -1069,8 +1158,8 @@ STEPS: list[Step] = [
                 "Spans",
                 "floats",
                 "mm",
-                help="all spans side by side must fit on the bed",
-                suggest=lambda c: "10,20,30,40",
+                help="in one row, neighbours share a pillar; all must fit on the bed",
+                suggest=lambda c: "5,10,20,30,40",
             ),
         ],
         model={
@@ -1093,7 +1182,7 @@ STEPS: list[Step] = [
     ),
     Step(
         "press_fit",
-        "Press fit (parts that slot together)",
+        "Press fit, stage 1: the wedge",
         "print",
         own="press_fit",
         short="press-fit-test",
@@ -1106,21 +1195,95 @@ STEPS: list[Step] = [
             "Read the scale on the wedge where it meets the block's front edge.",
             "Push the wedge out from below through the hole in the floor.",
         ],
-        params=[Param("slot_width", "Slot width at the entry", "float", "mm", min=6, max=14, suggest=lambda c: 10.0)],
+        params=[
+            Param("slot_width", "Slot width at the entry", "float", "mm", min=6, max=14, suggest=lambda c: 10.0),
+            Param(
+                "scale_min",
+                "Scale from",
+                "float",
+                "mm",
+                help="the smallest gap on the wedge",
+                min=-1.0,
+                max=1.5,
+                step=0.1,
+                suggest=lambda c: round(expected_gap(c)[0] - 0.5, 1),
+            ),
+            Param(
+                "scale_max",
+                "Scale to",
+                "float",
+                "mm",
+                help="the biggest gap on the wedge (0.3 to 1.6 mm more than 'from')",
+                min=-0.5,
+                max=2.0,
+                step=0.1,
+                suggest=lambda c: round(expected_gap(c)[0] + 0.5, 1),
+            ),
+        ],
         results=[
             Field(
                 "reading",
                 "Reading on the scale",
                 "float",
                 "mm",
-                "-1 to +1: where the wedge meets the block's front edge (each small mark is 0.1 mm)",
+                "where the wedge meets the block's front edge: how much smaller a peg must be than its hole "
+                "(each small mark is 0.1 mm)",
                 mark="1",
             )
         ],
+        explain=explain_press_fit,
+        stages=["press_fit", "peg_fit"],
         pictures=[Picture("press-fit.jpg", "Read the scale on the wedge where it meets the block's front edge.")],
         compute=c_press_fit,
-        file_params=lambda p: "%gmm" % float(p["slot_width"]),
+        file_params=lambda p: "%g-%gmm" % (float(p["scale_min"]), float(p["scale_max"])),
         slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
+    ),
+    Step(
+        "peg_fit",
+        "Press fit, stage 2: pegs in holes",
+        "print",
+        own="peg_fit",
+        short="peg-fit-test",
+        extra=True,
+        optional=True,
+        why="Checks the wedge's value with real pegs: one of a few pegs, each a little different, goes in firmly.",
+        how=[
+            "Print the block with the two holes and the pegs. Each peg stands on a tab with its gap on it.",
+            "Push the pegs into the hole from the top by hand, from the smallest gap to the biggest.",
+            "Pick the peg that goes in firmly and stays. Do the same with the hole from the side.",
+        ],
+        params=[
+            Param("hole", "Hole", "float", "mm", min=4, max=12, step=0.5, suggest=lambda c: 8.0),
+            Param(
+                "center",
+                "Middle gap",
+                "float",
+                "mm",
+                help="from stage 1 (the wedge) when it is done",
+                min=-0.5,
+                max=1.5,
+                step=0.05,
+                suggest=lambda c: round(stage1_gap(c), 2),
+            ),
+            Param("gap_step", "Step between pegs", "float", "mm", min=0.02, max=0.2, step=0.01, suggest=lambda c: 0.05),
+            Param("count", "Pegs", "int", "", min=3, max=7, suggest=lambda c: 5),
+        ],
+        results=[
+            Field("best_top", "Peg that fits the hole from the top", "level", "mm", "the gap on its tab", mark="1"),
+            Field("best_side", "Peg that fits the hole from the side", "level", "mm", "the gap on its tab", mark="2"),
+        ],
+        levels=peg_gaps,
+        compute=c_peg_fit,
+        pictures=[
+            Picture(
+                "peg-fit.jpg",
+                "A peg turned over in the hole from the top, and one in the hole from the side. The gap is on each tab.",
+            )
+        ],
+        explain=explain_peg_fit,
+        stages=["press_fit", "peg_fit"],
+        file_params=lambda p: "%g-%gmm" % (min(peg_gaps(p)), max(peg_gaps(p))),
+        slicer=["--perimeters=3", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
     ),
     Step(
         "plate_size_fit",

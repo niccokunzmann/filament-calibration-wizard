@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- AI agents can debug test prints: list_jobs, job_details, read_job_file and save_job_file (also a G-code the safety check rejected).
+- Press fit: no more false "travel over the slot" rejections at the slot's opening.
+
+- Press fit in two stages. Stage 1 (the wedge): the scale's middle is the gap the holes-and-pegs test predicts
+  (pegs come out bigger by their offset, holes smaller by theirs), its ends are settings, and the page explains
+  what you read: how much smaller a peg must be than its hole, with the wedge's slant (1:20 per side) already
+  in the scale. Stage 2 (new): pegs a little smaller and bigger around the wedge's value, each on a tab with its
+  gap, for a hole from the top and one from the side. Result: "A peg must be X mm smaller than the hole".
+- Bridges: 5 mm is the first span, and the bridges share their pillars (one row, n + 1 pillars for n spans).
 - The time estimate includes the heating time without spelling it out.
 - Press fit: a picture shows where to read the wedge's scale (each small mark is 0.1 mm).
   `make guides STEPS=press_fit` renders only some pictures.
