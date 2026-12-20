@@ -18,25 +18,12 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, botprotect, printers, runner, store, usb
+from . import __version__, botprotect, printers, runner, slicer_guide, store, usb
 from . import steps as S
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Filament calibration wizard", version=__version__, docs_url="/api/docs", redoc_url=None)
 PRINTERS = printers.register_all()
-
-SLICER_NAMES = {  # our setting -> (PrusaSlicer, Cura)
-    "filament_diameter": ("filament_diameter", "material_diameter"),
-    "extrusion_multiplier": ("extrusion_multiplier", None),
-    "cura_flow_percent": (None, "material_flow"),
-    "nozzle_temperature": ("temperature", "material_print_temperature"),
-    "retraction_mm": ("retract_length", "retraction_amount"),
-    "retraction_speed_mm_s": ("retract_speed", "retraction_speed"),
-    "max_volumetric_speed_mm3_s": ("filament_max_volumetric_speed", None),
-    "fan_percent": ("max_fan_speed", "cool_fan_speed"),
-    "support_angle_deg": ("support_material_threshold", "support_angle"),
-    "xy_compensation_mm": ("xy_size_compensation", "xy_offset"),
-}
 
 
 def _printer(pid: str):
@@ -378,6 +365,54 @@ def job_file(jid: str, name: str):
     return FileResponse(runner.job_dir(jid) / name, media_type=media, filename=name)
 
 
+@app.get("/api/projects/{pid}/settings/{key}")
+def setting_guide(pid: str, key: str):
+    """How to put one setting that was found into Cura, PrusaSlicer, OrcaSlicer, the printer or your models."""
+    v = _view(_project(pid))
+    g = slicer_guide.guide(key, v["settings"], PRINTERS.get(v["printer"]))
+    if not g:
+        raise HTTPException(404, "no such setting found for this filament yet")
+    return g
+
+
+def downloads_dir() -> Path:
+    """The Downloads folder (the Flatpak may write there: --filesystem=xdg-download)."""
+    try:
+        from gi.repository import GLib
+
+        d = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+        if d:
+            return Path(d)
+    except Exception:  # noqa: BLE001 - no GLib: the usual place
+        pass
+    return Path.home() / "Downloads"
+
+
+@app.post("/api/jobs/{jid}/save")
+def job_save(jid: str, body: dict = Body(...)):
+    """Copy the G-code (only if it passed the safety check) or the 3D model of a job into the Downloads folder."""
+    j = job(jid)
+    which = str(body.get("which") or "gcode")
+    if which not in ("gcode", "stl"):
+        raise HTTPException(400, "which must be gcode or stl")
+    name = (j.get("files") or {}).get(which)
+    if not name:
+        raise HTTPException(404, "this job has no %s file (a G-code that failed the safety check is not kept)" % which)
+    if which == "gcode" and not (j.get("audit") or {}).get("ok"):
+        raise HTTPException(400, "this G-code did not pass the safety check")
+    out_dir = downloads_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / name
+    n = 1
+    while target.exists():
+        target = out_dir / ("%s-%d%s" % (Path(name).stem, n, Path(name).suffix))
+        n += 1
+    import shutil
+
+    shutil.copyfile(runner.job_dir(jid) / name, target)
+    return {"saved": str(target)}
+
+
 @app.get("/api/projects/{pid}/export.yaml", response_class=PlainTextResponse)
 def export(pid: str):
     v = _view(_project(pid))
@@ -392,8 +427,9 @@ def export(pid: str):
         },
         "exported": datetime.date.today().isoformat(),
         "settings": s,
-        "prusaslicer": {SLICER_NAMES[k][0]: val for k, val in s.items() if k in SLICER_NAMES and SLICER_NAMES[k][0]},
-        "cura": {SLICER_NAMES[k][1]: val for k, val in s.items() if k in SLICER_NAMES and SLICER_NAMES[k][1]},
+        "cura": slicer_guide.slicer_values(s, PRINTERS.get(v["printer"]), "cura"),
+        "prusaslicer": slicer_guide.slicer_values(s, PRINTERS.get(v["printer"]), "prusaslicer"),
+        "orcaslicer": slicer_guide.slicer_values(s, PRINTERS.get(v["printer"]), "orcaslicer"),
         "steps": {
             sid: {"results": r.get("results"), "summary": (r.get("computed") or {}).get("summary")}
             for sid, r in runner.records(v).items()

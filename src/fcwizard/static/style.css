@@ -95,3 +95,7 @@ table.lic { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 table.lic th, table.lic td { text-align: left; padding: 0.25rem 0.4rem; border-bottom: 1px solid #eadfcd; vertical-align: top; }
 label.switch { display: inline-flex; gap: 0.5rem; align-items: center; font-weight: 600; }
 label.switch input { width: 1.2rem; height: 1.2rem; }
+
+details.fold summary { cursor: pointer; }
+details.fold pre { max-height: 18rem; overflow: auto; white-space: pre-wrap; font-size: .8rem; background: var(--card); border: 1px solid var(--line); padding: .5rem; }
+table.found td { padding: .2rem .6rem .2rem 0; }

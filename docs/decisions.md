@@ -4,6 +4,11 @@
 
 Decisions that are not obvious from the code, newest first, with the reason.
 
+## 2026-12-20 — agents can use everything, slicer pages
+
+- **MCP covers every function of the app** (user: "make sure that the MCP server is always able to use the app for all functionality"). Added: add printer, delete calibration, save a job's G-code/STL to Downloads, setting guide, any page, and on USB connect/disconnect, the printer buttons and printing a checked test print. Kept out: free G-code or commands (only the app's fixed actions with checked values), file paths, and the agents switch (consent stays with the person). Connect, print and delete need `confirm: true`, and the instructions tell the agent to ask first, because connecting can restart a printer that prints from its SD card.
+- **Slicer pages convert units** instead of copying one number: PrusaSlicer/OrcaSlicer support thresholds are measured from the bed (90 − Cura's angle), PrusaSlicer shrinkage is the shrink in %, OrcaSlicer's is the resulting size in %, Cura's is the scale; the hole/peg results are errors, so the compensations are minus half of them per side. The export uses the same code, which also fixed the old export (it copied the support angle and the XY compensation without converting).
+
 ## 2026-12-19 — printer, filament, calibration
 
 - **Three owners for settings** (user: "some settings are valid by printer … some depend only on the filament … some on both"). E-steps → printer, diameter → filament (strictly per spool, but kept per filament), all test prints → filament on printer: a printer's thermometer, Bowden or direct drive, hot end and fan duct change temperature, retraction, flow, overhangs and fits. Starting values (not results) come from other filaments of the same type on the same printer, then the same filament on other printers. Own printers live in `data/my-printers/` because `data/printers/` already holds user printer models.

@@ -122,7 +122,7 @@ async function project(pid) {
     ${Object.keys(p.start_sources || {}).length ? `<p class="muted">Suggested starting values come from ${esc([...new Set(Object.values(p.start_sources))].join("; "))}.</p>` : ""}
     <p class="muted">"printer" steps are shared by every filament on this printer, "filament" steps by every printer with this filament.</p>
     <h2>Settings found so far</h2>
-    ${settings.length ? `<table>${settings.map(([k, v]) => `<tr><td>${esc(k.replaceAll("_", " "))}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}
+    ${settings.length ? `<table class="found">${settings.map(([k, v]) => `<tr><td><a href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">${esc(k.replaceAll("_", " "))}</a></td><td><b>${esc(v)}</b></td><td><a class="muted" href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">How to set it in Cura and others →</a></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}
     <p class="row"><a class="button" href="/api/projects/${esc(pid)}/export.yaml">Download the profile (YAML)</a>
       <button class="secondary" id="del">Delete this filament</button></p>
     <div class="card muted">${esc(p.printer_profile.notes || "")}</div>`;
@@ -596,23 +596,32 @@ async function about(tab) {
       <p><label class="switch"><input type="checkbox" id="agents" ${s.agents ? "checked" : ""}> Allow AI agents</label></p>
       <p>Add the app to the agent once:</p>
       <pre class="cmd"><code>${esc(MCP_CMD)}</code><button type="button" class="secondary small" data-copy="${esc(MCP_CMD)}">Copy</button></pre>
-      <h3>An agent can</h3><ul><li>read filaments, steps, measurements and results, export the profile</li>
-        <li>make test prints (3D model, slicing, safety check), wait for them and cancel them</li>
-        <li>save measurements you tell it</li><li>show a page in this window</li>
-        <li>watch a USB print and pause, resume or stop it (stopping cools down and lifts the nozzle)</li></ul>
+      <h3>An agent can do what you can do in the app</h3><ul><li>add printers, start and delete calibrations (it asks you before deleting)</li>
+        <li>make test prints (3D model, slicing, safety check), wait for them, cancel them and save them to your Downloads folder</li>
+        <li>save measurements you tell it, read the settings found and how to enter them into Cura, PrusaSlicer or OrcaSlicer, export the profile</li>
+        <li>show any page in this window</li>
+        <li>on USB: connect (after asking you), use the printer buttons (home, preheat, cool down, E-steps, Linear Advance), print a checked test print, watch it, pause, resume or stop it</li></ul>
       <h3>An agent cannot</h3><ul><li>run programs or commands, or read and write files on your computer</li>
-        <li>send G-code or other commands to the printer, start a print, or change the printer's settings (E-steps)</li>
-        <li>delete anything, or change this switch</li></ul>
+        <li>send its own G-code or printer commands: only the app's buttons and test prints that passed the safety check</li>
+        <li>change this switch</li></ul>
       <p class="muted">The agent's helper runs inside the same Flatpak sandbox as this app.</p></div>`
       : `<div class="card"><p>AI agents (MCP) can use the desktop app (Flatpak), not this web version.</p></div>`;
   } else {
     const L = await (await fetch("/static/licenses.json")).json();
+    // A text longer than 3 lines (or very long) is folded: its first line, the rest on a click.
+    const fold = (t) => {
+      t = String(t ?? "");
+      const lines = t.split("\n");
+      if (lines.length <= 3 && t.length <= 240) return esc(t);
+      const first = lines.find((l) => /[A-Za-z]/.test(l)) || lines.find((l) => l.trim()) || "";
+      return `<details class="fold"><summary>${esc(first.length > 80 ? first.slice(0, 80) + "…" : first)}</summary><pre>${esc(t)}</pre></details>`;
+    };
     body = `<div class="card"><h2>This app</h2><table class="lic"><tr><th>License</th><th>Copyright</th><th>Files</th></tr>
-        ${L.app.map((g) => `<tr><td><a href="https://spdx.org/licenses/${esc(g.license.split(" ")[0])}.html">${esc(g.license)}</a></td><td>${esc(g.copyright)}</td><td>${g.files}: ${esc(g.where.join(", "))}</td></tr>`).join("")}</table>
+        ${L.app.map((g) => `<tr><td><a href="https://spdx.org/licenses/${esc(g.license.split(" ")[0])}.html">${fold(g.license)}</a></td><td>${fold(g.copyright)}</td><td>${g.files}: ${esc(g.where.join(", "))}</td></tr>`).join("")}</table>
       <p class="muted">From the <a href="https://reuse.software/">REUSE</a> information of the <a href="${REPO}">source code</a>; the license texts are in its LICENSES folder.</p></div>
       <div class="card"><h2>Python packages</h2><table class="lic"><tr><th>Package</th><th>Version</th><th>License</th></tr>
-        ${L.packages.map((p) => `<tr><td><a href="${esc(p.url)}">${esc(p.name)}</a></td><td>${esc(p.version)}</td><td>${esc(p.license)}</td></tr>`).join("")}</table></div>
-      <div class="card"><h2>Also in the desktop app</h2><ul>${L.bundled.map((b) => `<li><a href="${esc(b.url)}">${esc(b.name)}</a> (${esc(b.license)}): ${esc(b.note)}</li>`).join("")}</ul></div>`;
+        ${L.packages.map((p) => `<tr><td><a href="${esc(p.url)}">${esc(p.name)}</a></td><td>${esc(p.version)}</td><td>${fold(p.license)}</td></tr>`).join("")}</table></div>
+      <div class="card"><h2>Also in the desktop app</h2><ul>${L.bundled.map((b) => `<li><a href="${esc(b.url)}">${esc(b.name)}</a> (${fold(b.license)}): ${fold(b.note)}</li>`).join("")}</ul></div>`;
   }
   document.getElementById("main").innerHTML = head + body;
   document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
@@ -624,6 +633,38 @@ async function about(tab) {
   };
 }
 
+// ------------------------------------------------------------------ one setting: how to enter it
+// Settings that are the same thing in other units open the page of the main one.
+const SAME_AS = {cura_flow_percent: "extrusion_multiplier", "max_print_speed_mm_s_at_0.2mm": "max_volumetric_speed_mm3_s",
+  max_overhang_deg: "support_angle_deg", scale_y_percent: "scale_x_percent"};
+function settingPage(k) { return (SAME_AS[k] || k).replaceAll(".", "_"); }
+
+async function settingPage_(pid, key) {
+  const p = await api("/projects/" + pid);
+  const real = Object.keys(p.settings).find((k) => settingPage(k) === key) || key;
+  const g = await api("/projects/" + pid + "/settings/" + encodeURIComponent(real));
+  const tabs = g.software.map((s, i) => `<button type="button" class="tab${i === 0 ? " on" : ""}" data-t="${esc(s.id)}">${esc(s.program)}</button>`).join("");
+  const panes = g.software.map((s, i) => `<div data-p="${esc(s.id)}"${i === 0 ? "" : " hidden"}>${s.none
+    ? `<p class="muted">${esc(s.none)}</p>`
+    : `<ol class="how">${s.where.map((w) => `<li>${esc(w)}</li>`).join("")}</ol>
+       <table class="lic"><tr><th>Setting</th><td><code>${esc(s.name || "–")}</code></td></tr>
+         <tr><th>Enter</th><td><b>${esc(s.value)}</b></td></tr></table>
+       ${s.note ? `<p class="muted">${esc(s.note)}</p>` : ""}`}</div>`).join("");
+  main.innerHTML = `<p><a href="#/f/${esc(pid)}">← ${esc(p.name)}</a></p>
+    <h1>${esc(g.title)}</h1>
+    <p>Found: <b>${esc(g.value)}</b> <span class="muted">(${esc(g.key.replaceAll("_", " "))})</span></p>
+    <div class="card"><div class="tabs">${tabs}</div>${panes}</div>
+    <p class="muted">Menu names are those of Cura 5, PrusaSlicer 2.8 and OrcaSlicer 2; other versions can differ a little.</p>`;
+  const box = main.querySelector(".card");
+  box.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+    box.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+    box.querySelectorAll("[data-p]").forEach((x) => x.hidden = x.dataset.p !== t.dataset.t);
+    localStorage.setItem("slicer", t.dataset.t);
+  });
+  const pref = localStorage.getItem("slicer");
+  box.querySelector(`.tab[data-t="${pref}"]`)?.click();
+}
+
 // ------------------------------------------------------------------ router
 async function route() {
   document.querySelectorAll(".viewer").forEach((e) => e._cleanup && e._cleanup());
@@ -631,6 +672,7 @@ async function route() {
   try {
     if (parts[0] === "f" && parts.length === 2) await project(parts[1]);
     else if (parts[0] === "f" && parts.length === 3) await stepPage(parts[1], parts[2]);
+    else if (parts[0] === "f" && parts.length === 4 && parts[2] === "set") await settingPage_(parts[1], parts[3]);
     else if (parts[0] === "about") await about(parts[1]);
     else await home();
   } catch (e) { fail(e); }

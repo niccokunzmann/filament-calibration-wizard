@@ -60,7 +60,24 @@ def test_protocol_and_tools(api):
     # nothing that runs commands, takes paths, sends G-code, starts prints or deletes
     for t in r[2]["result"]["tools"]:
         assert not set(t["inputSchema"]["properties"]) & {"path", "file", "command", "gcode", "url"}
-    assert not any(n.startswith(("delete", "run", "exec", "send")) or n in ("printer_print", "set_esteps") for n in names)
+    assert not any(n.startswith(("run", "exec", "send", "shell")) for n in names)
+    # everything the app can do is a tool
+    assert {
+        "setting_guide",
+        "add_my_printer",
+        "delete_calibration",
+        "save_test_print",
+        "app_settings",
+        "printer_connect",
+        "printer_disconnect",
+        "printer_action",
+        "print_test_print",
+    } <= names
+    # printer commands only from a fixed list, never free text
+    act = next(t for t in r[2]["result"]["tools"] if t["name"] == "printer_action")
+    assert act["inputSchema"]["properties"]["name"]["enum"]
+    dele = next(t for t in r[2]["result"]["tools"] if t["name"] == "delete_calibration")
+    assert dele["annotations"]["destructiveHint"] is True
     assert r[3]["error"]["code"] == -32601
 
 
@@ -92,6 +109,16 @@ def test_agents_switch_and_ids(api):
         },
     )
     assert not err and "filament_diameter" in text
+    err, text = call(s, "setting_guide", {"project_id": pid, "setting": "filament_diameter"})
+    assert not err and "material_diameter" in text and "Cura" in text
+    err, text = call(s, "setting_guide", {"project_id": pid, "setting": "../x"})
+    assert err
+    err, text = call(s, "delete_calibration", {"project_id": pid, "confirm": False})
+    assert err and "not deleted" in text
+    err, text = call(s, "add_my_printer", {"name": "Second Vyper", "model": "anycubic-vyper"})
+    assert not err and "Second Vyper" in text
+    err, text = call(s, "printer_connect", {"port": "/dev/ttyUSB0", "confirm": True})
+    assert err  # headless: no printer
     err, text = call(s, "open_page", {"project_id": pid})
     assert err and "app window" in text  # headless: no window, no printer
     err, text = call(s, "printer_stop")
@@ -116,3 +143,4 @@ def test_cancel_wait(api):
     assert runner.cancel("%s" % JID)["status"] == "cancelled"
     runner._update("%s" % JID, status="done")
     assert runner.get_job("%s" % JID)["status"] == "cancelled"
+    runner._jobs.pop(JID, None)  # other tests expect no such job

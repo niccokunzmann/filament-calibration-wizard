@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Every setting found has its own page with tabs for Cura, PrusaSlicer, OrcaSlicer, the printer and your own
+  models: where the setting is, its name there and the value to enter, converted to that program's units
+  (PrusaSlicer and OrcaSlicer measure the support angle from the bed, their shrinkage and hole/size
+  compensation work differently from Cura's). The exported profile uses the same conversions and also lists
+  OrcaSlicer.
+- AI agents can do everything the app can: add printers, delete calibrations (after asking), save test prints
+  to the Downloads folder, read how to enter a setting, open any page, and on USB connect, use the printer
+  buttons and print a checked test print. They still cannot run commands, use file paths or send their own
+  G-code, and the switch for agents stays the person's.
+- The printer chip says when a printer is found (and whether it needs permission), and an open printer dialog
+  shows a printer as soon as it is plugged in.
+- Licenses longer than three lines are folded: the first line, the full text on a click.
+
 ## 0.2.0 (2026-12-19)
 
 - The download page shows the "Download on sloppack" badge.

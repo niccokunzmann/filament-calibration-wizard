@@ -31,5 +31,6 @@ of everything it contains. No warranty: stay near your printer while it prints.
 ## AI agents
 
 The desktop app can let an AI agent such as Claude Code help you through the steps (MCP). It is off until
-you switch it on in the app, and the agent cannot run commands, use your files or send commands to the
-printer.
+you switch it on in the app. The agent can then do what you can do in the app, including the printer on
+USB (it asks you before connecting, printing or deleting), but it cannot run commands, use your files or
+send its own commands to the printer.
