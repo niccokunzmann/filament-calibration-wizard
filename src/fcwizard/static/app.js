@@ -277,7 +277,11 @@ async function usbRefresh() {
   chip.innerHTML = s.connected
     ? `<span class="dot on"></span> Printer ${s.job && !s.job.result ? `printing ${s.job.percent} %` : esc(s.state)}
        · nozzle ${temp(t.nozzle, t.nozzle_target)} · bed ${temp(t.bed, t.bed_target)}`
-    : '<span class="dot"></span> Printer not connected';
+    : (USBINFO.ports || []).length
+      ? ((USBINFO.ports || []).some((p) => p.access !== false)
+        ? '<span class="dot found"></span> Printer found: connect'
+        : '<span class="dot warn"></span> Printer found: needs permission')
+      : '<span class="dot"></span> Printer not connected';
   document.dispatchEvent(new CustomEvent("usb", {detail: USBINFO}));
   clearTimeout(usbTimer);
   usbTimer = setTimeout(usbRefresh, s.connected ? 2000 : 6000);
@@ -334,6 +338,18 @@ async function printerDialog() {
   d.querySelectorAll("[data-a]").forEach((b) => b.addEventListener("click", async () => {
     try { await usbPost("action", {name: b.dataset.a}); } catch (e) { err(e); }
   }));
+  // A printer plugged in (or attached to the qube) while this dialog is open: show it at once.
+  const portsKey = (list) => (list || []).map((p) => p.device + ":" + p.access).join(",");
+  const seen = portsKey(ports);
+  const onUsb = (ev) => {
+    if (!d.open || s.connected) return;
+    if (portsKey(ev.detail.ports) !== seen) { d.close(); printerDialog(); }
+  };
+  let fastPoll = null;
+  document.addEventListener("usb", onUsb);
+  d.addEventListener("close", () => { document.removeEventListener("usb", onUsb); clearTimeout(fastPoll); });
+  const poll = () => { fastPoll = setTimeout(async () => { if (d.open) { await usbRefresh(); poll(); } }, 2000); };
+  if (!s.connected) poll();
   d.showModal();
 }
 let CURRENT_PRINTER = "anycubic-vyper";

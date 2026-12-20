@@ -73,6 +73,8 @@ button.danger { background: var(--bad); border-color: var(--bad); }
 button.printer { margin-left: auto; background: transparent; color: var(--fg); border: 1px solid var(--line); font-size: .85rem; padding: .3rem .7rem; }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: #aaa; margin-right: .3rem; }
 .dot.on { background: #2e7d32; }
+.dot.found { background: #1e88e5; }
+.dot.warn { background: #ef8f00; }
 .tabs { display: flex; gap: .3rem; margin-bottom: .6rem; }
 .tab { background: transparent; color: var(--fg); border: 1px solid var(--line); }
 .tab.on { background: var(--accent); color: #fff; border-color: var(--accent); }
