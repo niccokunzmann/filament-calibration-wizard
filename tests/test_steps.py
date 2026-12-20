@@ -156,3 +156,13 @@ def test_prefill_from_the_test_print(tmp_path, monkeypatch):
     assert runner.prefill(dict(job, status="running"), "extrusion_multiplier") == {}
     shrink = {"id": jid, "status": "done", "step": "shrinkage", "params": {"arm_length": 60}, "files": {}}
     assert runner.prefill(shrink, "shrinkage") == {"arm_mm": 60.0}
+
+
+def test_credits_name_author_and_license():
+    from fcwizard import steps as S
+
+    temp = S.credits_for(S.BY_ID["temperature"])
+    assert any(c["author"] == "gaaZolee" and c["license"] == "CC BY-SA 3.0" for c in temp)
+    assert S.CREDIT_GENERATOR in temp and S.CREDIT_GENERATOR not in S.credits_for(S.BY_ID["diameter"])
+    for c in S.all_credits():
+        assert c["url"].startswith("https://") and c["license_url"].startswith("https://") and c["author"]

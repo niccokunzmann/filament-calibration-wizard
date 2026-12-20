@@ -239,6 +239,15 @@ function towersSvg(levels, unit, chosen) {
   return s + "</svg>";
 }
 
+function creditLine(c) {
+  return `${esc(c.what)}: by <a href="${esc(c.url)}">${esc(c.author)}</a>, <a href="${esc(c.license_url)}">${esc(c.license)}</a>.`;
+}
+
+function creditsHtml(list) {
+  if (!(list || []).length) return "";
+  return `<div class="credits muted"><b>Credits.</b> ${list.map(creditLine).join(" ")}</div>`;
+}
+
 async function stepPage(pid, sid) {
   const [p, d] = await Promise.all([api("/projects/" + pid), api(`/projects/${pid}/steps/${sid}`)]);
   const st = d.step, rec = d.record || {}, results = rec.results || {};
@@ -290,6 +299,7 @@ async function stepPage(pid, sid) {
     ${sid !== "esteps" ? usbHelper(pid, sid, p, rec) : ""}
     <p class="row"><a class="button secondary" href="#/f/${esc(pid)}">All steps</a>
       ${next ? `<a class="button" href="#/f/${esc(pid)}/${next.id}">Next: ${esc(next.title)}</a>` : ""}</p>
+    ${creditsHtml(st.credits)}
     ${skipped.length ? `<p class="muted skip-note">Skipping ${skipped.map((s) => `<a href="#/f/${esc(pid)}/${s.id}">${esc(s.title)}</a>`).join(", ")}: already done${skipped.some((s) => s.scope === "printer") ? " for this printer" : ""}.</p>` : ""}`;
   CURRENT_PRINTER = p.printer;
   CURRENT_STEP = sid;
@@ -770,7 +780,7 @@ async function about(tab) {
       <p class="muted">The agent's helper runs inside the same Flatpak sandbox as this app.</p></div>`
       : `<div class="card"><p>AI agents (MCP) can use the desktop app (Flatpak), not this web version.</p></div>`;
   } else {
-    const L = await (await fetch("/static/licenses.json")).json();
+    const [L, CR] = await Promise.all([(await fetch("/static/licenses.json")).json(), api("/credits")]);
     // A text longer than 3 lines (or very long) is folded: its first line, the rest on a click.
     const fold = (t) => {
       t = String(t ?? "");
@@ -779,7 +789,9 @@ async function about(tab) {
       const first = lines.find((l) => /[A-Za-z]/.test(l)) || lines.find((l) => l.trim()) || "";
       return `<details class="fold"><summary>${esc(first.length > 80 ? first.slice(0, 80) + "…" : first)}</summary><pre>${esc(t)}</pre></details>`;
     };
-    body = `<div class="card"><h2>This app</h2><table class="lic"><tr><th>License</th><th>Copyright</th><th>Files</th></tr>
+    body = `<div class="card"><h2>Designs and guides</h2><ul class="credit-list">${CR.map((c) => `<li>${creditLine(c)}</li>`).join("")}</ul>
+      <p class="muted">The test prints are this app's own designs or made with filament-calibrator; where they follow someone's design, it is named here and on the step's page.</p></div>
+      <div class="card"><h2>This app</h2><table class="lic"><tr><th>License</th><th>Copyright</th><th>Files</th></tr>
         ${L.app.map((g) => `<tr><td><a href="https://spdx.org/licenses/${esc(g.license.split(" ")[0])}.html">${fold(g.license)}</a></td><td>${fold(g.copyright)}</td><td>${g.files}: ${esc(g.where.join(", "))}</td></tr>`).join("")}</table>
       <p class="muted">From the <a href="https://reuse.software/">REUSE</a> information of the <a href="${REPO}">source code</a>; the license texts are in its LICENSES folder.</p></div>
       <div class="card"><h2>Python packages</h2><table class="lic"><tr><th>Package</th><th>Version</th><th>License</th></tr>

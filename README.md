@@ -10,7 +10,7 @@ measure, print a small test, look at it, type in what you see, and get the slice
   filament diameter, E-steps, Linear Advance, extrusion multiplier, temperature, retraction distance and
   speed, maximum volumetric speed, overhangs, a real print. More tests: cooling, shrinkage, holes and pegs, bridges.
 - **Test prints** are made by [filament-calibrator](https://pypi.org/project/filament-calibrator/)
-  (CadQuery + PrusaSlicer), for your printer, with suggestions that use the earlier results
+  by Hyiger (GPL-3.0-only; CadQuery + PrusaSlicer), for your printer, with suggestions that use the earlier results
   (the retraction speed test uses the retraction you found, and so on).
 - **Every G-code passes a safety check** ([gcode-audit](../gcode-audit)) before it can be downloaded:
   homing, build volume, temperature limits, cold extrusion, the nozzle running into the print, and more.
@@ -73,6 +73,18 @@ make run        # http://127.0.0.1:8000, data in ./data
 
 `make check` (format, lint, REUSE, tests), `make flatpak flatpak-test` (build and install the Flatpak, then
 in it: test prints through PrusaSlicer and the safety check, and the window, inside it). Decisions are logged in [docs/decisions.md](docs/decisions.md).
+
+## Credits
+
+- Step order: [Perfect Prints: the Ultimate Guide to Filament Calibration](https://www.instructables.com/Perfect-Prints-the-Ultimate-Guide-to-Filament-Cali/)
+  by Caelestis Workshop (CC BY-NC-SA 4.0). Only the order of the steps is followed; no text or pictures are used.
+- Test print models: [filament-calibrator](https://pypi.org/project/filament-calibrator/) by Hyiger (GPL-3.0-only).
+- Temperature tower: inspired by the [Smart compact temperature calibration tower](https://www.thingiverse.com/thing:2729076)
+  by gaaZolee (CC BY-SA 3.0). Up to 0.2.0 the app printed a smaller copy of it; since then a simpler tower of its own.
+- Linear Advance pattern: [Ellis' Pressure Advance / Linear Advance Calibration Tool](https://ellis3dp.com/Pressure_Linear_Advance_Tool/)
+  by Andrew Ellis (GPL-3.0), based on Sineos' K-factor pattern for Marlin.
+
+The app shows these credits on each step's page and under About → Licenses.
 
 ## License
 

@@ -455,16 +455,8 @@ def tower(step, spec, best, base, bad=(), strings=None, ring_pad=None):
 
 
 def temperature_strings(vs, lo, hi, band):
-    for i in range(2):  # hot levels at the bottom string across the cut-out
-        z, h, a, b = band(i)
-        for k in range(4):
-            x0 = a.x + 0.35 * (b.x - a.x) + k * 2.2
-            tube(
-                "s%d%d" % (i, k),
-                [(x0, a.y - 0.3, z + h * 0.25), (x0 + 6, a.y - 1.5, z - h * 0.05 - k * 0.4), (x0 + 13, a.y - 0.3, z + h * 0.2)],
-                0.22,
-                PRINT,
-            )
+    """Too hot: strings from the block to the pin on the two hottest (bottom) levels."""
+    retraction_strings(2)(vs, lo, hi, band)
 
 
 def retraction_strings(best):

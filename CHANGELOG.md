@@ -22,6 +22,10 @@
   (the same values you pick from), and marks your choice; before it was a fixed example picture.
 - While a USB print runs, the printer chip (top right) opens its progress with Pause, Stop and "Open its step",
   from any page; Disconnect is hidden until the print ends.
+- The temperature tower is much smaller (24 × 13 × 37 mm): a quarter-round block per level with its
+  temperature on the round side, a small overhang and a pin beside it for strings.
+- Credits: each step names the designs, code and guides it builds on, with author, license and links;
+  all of them are under About → Licenses.
 - Filament log entries have a name and the day of the print. Prints that are not test prints (your own models)
   can be logged too, with their filament, on the calibration page or by an AI agent (log_other_print).
   AI agents are told to log every print and to ask which filament is loaded; after saving measurements of a

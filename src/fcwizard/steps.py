@@ -270,6 +270,7 @@ class Step:
             "results": [f.public() for f in self.results],
             "pictures": [{"src": "/static/guides/" + p.file, "caption": p.caption} for p in self.pictures],
             "default_levels": self.default_levels(ctx),
+            "credits": credits_for(self),
         }
 
     def default_levels(self, ctx):
@@ -508,11 +509,70 @@ _TEMP_ORIGINAL = {
     "TEMP_LABEL_H_OFFSET": 25.0,
 }
 TEMP_TOWER_MODEL = {
-    "constants": dict(
-        {"temp_model." + k: round(v * TEMP_TOWER_SCALE, 3) for k, v in _TEMP_ORIGINAL.items()},
-        **{"temp_model.TEMP_LABEL_SIZE": 4.0},  # still readable
-    )
+    # Seen from above: a quarter-round block per level with the temperature on its round side and a small
+    # 45° overhang on a flat side, and a round pin beside it for strings (run_tool.py).
+    "simple_temp_tower": True,
+    "constants": {"temp_model.TIER_HEIGHT": 4.0, "temp_model.BASE_HEIGHT": 1.0},
 }
+
+
+# Credits: designs, code and guides this app builds on, shown on each step and in About > Licenses.
+_GPL3 = "https://www.gnu.org/licenses/gpl-3.0.html"
+CREDIT_GENERATOR = {
+    "what": "3D model and G-code made with filament-calibrator",
+    "author": "Hyiger",
+    "url": "https://pypi.org/project/filament-calibrator/",
+    "license": "GPL-3.0-only",
+    "license_url": _GPL3,
+}
+CREDIT_GUIDE = {
+    "what": "The order of the steps follows the guide Perfect Prints: the Ultimate Guide to Filament Calibration"
+    " (no text or pictures of it are used here)",
+    "author": "Caelestis Workshop",
+    "url": "https://www.instructables.com/Perfect-Prints-the-Ultimate-Guide-to-Filament-Cali/",
+    "license": "CC BY-NC-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+}
+CREDITS = {
+    "temperature": [
+        {
+            "what": "Inspired by the Smart compact temperature calibration tower (Thingiverse thing:2729076), which"
+            " filament-calibrator rebuilds. Since version 0.3 this app prints a simpler tower of its own: a block,"
+            " a 45° overhang and the temperature per level. Up to 0.2.0 it printed a smaller copy of that tower,"
+            " which is shared under the same license",
+            "author": "gaaZolee",
+            "url": "https://www.thingiverse.com/thing:2729076",
+            "license": "CC BY-SA 3.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+        }
+    ],
+    "linear_advance": [
+        {
+            "what": "The pattern method follows Ellis' Pressure Advance / Linear Advance Calibration Tool, itself based on"
+            " Sineos' K-factor calibration pattern for Marlin",
+            "author": "Andrew Ellis",
+            "url": "https://ellis3dp.com/Pressure_Linear_Advance_Tool/",
+            "license": "GPL-3.0",
+            "license_url": _GPL3,
+        }
+    ],
+}
+
+
+def credits_for(step) -> list[dict]:
+    out = list(CREDITS.get(step.id, []))
+    for p in [BY_ID[x] for x in step.parts] if step.parts else []:
+        out += [c for c in CREDITS.get(p.id, []) if c not in out]
+    if step.tool or any(BY_ID[x].tool for x in step.parts):
+        out.append(CREDIT_GENERATOR)
+    return out
+
+
+def all_credits() -> list[dict]:
+    seen = [CREDIT_GUIDE, CREDIT_GENERATOR]
+    for cs in CREDITS.values():
+        seen += [c for c in cs if c not in seen]
+    return seen
 
 
 STEPS: list[Step] = [
@@ -668,7 +728,7 @@ STEPS: list[Step] = [
         why="Each filament has its own best temperature: strong layers, clean overhangs, little stringing.",
         how=[
             "Print the tower: the temperature drops level by level from the bottom.",
-            "Look for the level with the best surface, overhang and bridge, and no strings.",
+            "Look for the level with a smooth round side, a clean overhang under the flat side and the fewest strings between the block and the pin.",
             "Try to break levels apart: weak layer bonding means too cold.",
         ],
         params=[

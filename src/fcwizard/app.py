@@ -173,6 +173,12 @@ def add_printer(data: dict = Body(...)):
     return store.create_printer(str(data.get("name") or "").strip() or PRINTERS[data["model"]].name, data["model"])
 
 
+@app.get("/api/credits")
+def credits():
+    """Designs, code and guides this app builds on, with their authors and licenses."""
+    return S.all_credits()
+
+
 @app.get("/api/filaments")
 def filaments():
     """Your filaments: what was found for the filament itself, and on which printers it is calibrated."""
