@@ -187,3 +187,12 @@ def test_only_a_gcode_from_the_shown_model_is_printed_or_downloaded(tmp_path, mo
     (d / "job.json").write_text(_json.dumps(job))
     assert c.get("/api/jobs/%s" % jid).json()["current"] is True
     assert c.get("/api/jobs/%s/files/t.gcode" % jid).status_code == 200
+
+
+def test_the_last_open_page_is_kept_for_after_a_restart(tmp_path):
+    c = client(tmp_path)
+    assert c.get("/api/ui/last").json()["route"] == "#/"
+    assert c.put("/api/ui/last", json={"route": "#/f/black/volumetric_flow"}).status_code == 200
+    assert c.put("/api/ui/last", json={"route": "javascript:alert(1)"}).status_code == 400
+    c2 = client(tmp_path)  # a new app on the same data
+    assert c2.get("/api/ui/last").json()["route"] == "#/f/black/volumetric_flow"

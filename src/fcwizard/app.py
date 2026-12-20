@@ -380,6 +380,33 @@ def ui_open(body: dict = Body(...)):
     return {"ok": True, "route": route}
 
 
+def _last_page_file():
+    return store.data_dir() / "last_page.json"
+
+
+@app.put("/api/ui/last")
+def ui_last_put(body: dict = Body(...)):
+    """The page the window shows (sent by the page itself), kept across restarts."""
+    route = str(body.get("route") or "#/")
+    if not _ROUTE.match(route):
+        raise HTTPException(400, "not a page of this app")
+    _last_page_file().parent.mkdir(parents=True, exist_ok=True)
+    _last_page_file().write_text(json.dumps({"route": route, "time": time.strftime("%Y-%m-%dT%H:%M:%S")}))
+    return {"ok": True}
+
+
+@app.get("/api/ui/last")
+def ui_last():
+    """The page that was open last, also before the app was restarted."""
+    try:
+        d = json.loads(_last_page_file().read_text())
+        if _ROUTE.match(str(d.get("route", ""))):
+            return d
+    except (OSError, ValueError):
+        pass
+    return {"route": "#/", "time": None}
+
+
 UI_STATE = None  # set by desktop.py: what the window shows (route, title, and a PNG of it)
 
 

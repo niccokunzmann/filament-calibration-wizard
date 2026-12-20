@@ -429,9 +429,11 @@ S_KEY = {"type": "string", "description": "a setting found for the calibration (
 @tool(
     "open_page",
     "Show a page in the app window: the list of calibrations (nothing given), a calibration, one of its steps,"
-    " the page of a setting that was found (how to enter it into Cura and other programs), or an About page.",
+    " the page of a setting that was found (how to enter it into Cura and other programs), or an About page."
+    " last=true opens the page that was open last, also before the app was restarted.",
     _obj(
         {
+            "last": {"type": "boolean", "description": "the page that was open last (kept across restarts)"},
             "project_id": S_PID,
             "step_id": S_SID,
             "setting": S_KEY,
@@ -442,6 +444,8 @@ S_KEY = {"type": "string", "description": "a setting found for the calibration (
 )
 def t_open(api, a):
     route = "#/"
+    if a.get("last"):
+        return api.call("POST", "/api/ui/open", {"route": api.call("GET", "/api/ui/last")["route"]})
     if a.get("about"):
         route = "#/about" if a["about"] == "about" else "#/about/%s" % a["about"]
     elif a.get("project_id"):

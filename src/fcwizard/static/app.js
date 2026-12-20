@@ -915,6 +915,8 @@ async function route() {
     else await home();
   } catch (e) { fail(e); }
   window.scrollTo(0, 0);
+  // remembered across restarts: an agent can open the app at the last page (MCP open_page last=true)
+  fetch("/api/ui/last", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({route: location.hash || "#/"})}).catch(() => {});
 }
 window.addEventListener("hashchange", route);
 usbRefresh().finally(route);
