@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, botprotect, printers, runner, slicer_guide, store, usage, usb
@@ -377,6 +377,35 @@ def ui_open(body: dict = Body(...)):
         raise HTTPException(409, "the app window is not open")
     UI_OPEN(route)
     return {"ok": True, "route": route}
+
+
+UI_STATE = None  # set by desktop.py: what the window shows (route, title, and a PNG of it)
+
+
+def _ui_state(with_picture: bool) -> dict:
+    if UI_STATE is None:
+        raise HTTPException(409, "the app window is not open")
+    try:
+        return UI_STATE(with_picture)
+    except TimeoutError as e:
+        raise HTTPException(504, str(e)) from None
+
+
+@app.get("/api/ui/view")
+def ui_view():
+    """The page the app window shows now."""
+    s = _ui_state(False)
+    route = "#" + s["uri"].split("#", 1)[1] if "#" in s["uri"] else "#/"
+    return {"route": route, "title": s["title"]}
+
+
+@app.get("/api/ui/screenshot.png")
+def ui_screenshot():
+    """A picture of the visible part of the app window."""
+    s = _ui_state(True)
+    if "png" not in s:
+        raise HTTPException(500, s.get("error") or "no picture")
+    return Response(content=s["png"], media_type="image/png")
 
 
 @app.get("/api/jobs/{jid}/files/{name}")

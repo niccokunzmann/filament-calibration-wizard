@@ -613,9 +613,7 @@ function markJobModel() {
   const box = document.querySelector("#job [data-model]");
   if (!box) return;
   const same = SHOWN_MODEL && box.dataset.model === SHOWN_MODEL;
-  box.innerHTML = same
-    ? '<p class="ok">✓ This G-code prints exactly the 3D model shown above.</p>'
-    : SHOWN_MODEL ? '<p class="bad">The 3D model above has other settings than this G-code. Generate again to print what is shown.</p>' : "";
+  box.innerHTML = same || !SHOWN_MODEL ? "" : '<p class="bad">The 3D model above has other settings than this G-code. Generate again to print what is shown.</p>';
   document.querySelectorAll("#job .needs-shown").forEach((el) => el.hidden = !same);
 }
 

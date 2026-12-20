@@ -30,7 +30,7 @@ def data_dir() -> Path:
     return Path(base) / "filament-calibration-wizard"
 
 
-def start_server(port: int) -> None:
+def start_server(port: int, agents: bool = True) -> None:
     import uvicorn
 
     os.environ.setdefault("FCW_USB", "1")  # the desktop app may talk to a printer on USB
@@ -39,7 +39,8 @@ def start_server(port: int) -> None:
 
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
-    start_agent_socket(app)
+    if agents:
+        start_agent_socket(app)
     for _ in range(200):
         try:
             urllib.request.urlopen("http://127.0.0.1:%d/healthz" % port, timeout=1)
@@ -60,7 +61,16 @@ def start_agent_socket(app) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
-            path.unlink()
+            import socket
+
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                s.connect(str(path))
+                return  # another open app already serves agents: leave it
+            except OSError:
+                path.unlink()  # left over from an app that ended
+            finally:
+                s.close()
     except OSError:
         return
     server = uvicorn.Server(uvicorn.Config(app, uds=str(path), log_level="warning"))
@@ -82,6 +92,27 @@ def unique(path: Path) -> Path:
     return p
 
 
+def already_open() -> bool:
+    """True when the app window is open in another process: then that window is shown and this process
+    starts no server of its own (two servers would fight over the printer port and the agents' socket)."""
+    if os.environ.get("FCW_WINDOW_TEST"):
+        return False
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gio, Gtk
+
+    probe = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+    try:
+        probe.register(None)
+    except Exception:  # no session bus: cannot tell, start normally
+        return False
+    if probe.get_is_remote():
+        probe.activate()  # bring the open window to the front
+        return True
+    return False
+
+
 def run_window(url: str) -> int:
     import gi
 
@@ -89,7 +120,9 @@ def run_window(url: str) -> int:
     gi.require_version("WebKit", "6.0")
     from gi.repository import Gio, GLib, Gtk, WebKit
 
-    app = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+    # the window test (make flatpak-test) must not hand over to an app window that is already open
+    flags = Gio.ApplicationFlags.NON_UNIQUE if os.environ.get("FCW_WINDOW_TEST") else Gio.ApplicationFlags.DEFAULT_FLAGS
+    app = Gtk.Application(application_id=APP_ID, flags=flags)
 
     def notice(view, text):
         view.evaluate_javascript("window.fcwNotice && window.fcwNotice(%r)" % text, -1, None, None, None, None, None)
@@ -160,6 +193,36 @@ def run_window(url: str) -> int:
             GLib.idle_add(lambda: (view.load_uri(url.rstrip("/") + "/" + route), win.present(), False)[-1])
 
         webapp.UI_OPEN = show  # agents (MCP) may show a page of this app in the window
+
+        def view_state(with_picture: bool) -> dict:
+            """What the window shows now (route, title) and, if asked, a PNG of the visible page."""
+            import threading
+
+            done, out = threading.Event(), {}
+
+            def on_main():
+                out["uri"], out["title"] = view.get_uri() or "", view.get_title() or ""
+                if not with_picture:
+                    done.set()
+                    return False
+
+                def got(v, res):
+                    try:
+                        tex = v.get_snapshot_finish(res)
+                        out["png"] = bytes(tex.save_to_png_bytes().get_data())
+                    except GLib.Error as e:
+                        out["error"] = e.message
+                    done.set()
+
+                view.get_snapshot(WebKit.SnapshotRegion.VISIBLE, WebKit.SnapshotOptions.NONE, None, got)
+                return False
+
+            GLib.idle_add(on_main)
+            if not done.wait(15):
+                raise TimeoutError("the window did not answer")
+            return out
+
+        webapp.UI_STATE = view_state  # agents (MCP) may see what the person sees
         view.load_uri(url)
         win.present()
 
@@ -176,10 +239,13 @@ def main() -> int:
     # even the local page. Only 127.0.0.1 is used: no proxy, no portal (also for WebKit's helpers).
     os.environ["GIO_USE_PROXY_RESOLVER"] = "dummy"
     os.environ["GIO_USE_NETWORK_MONITOR"] = "base"
+    server_only = "--server-only" in sys.argv  # for tests
+    if not server_only and already_open():
+        return 0
     port = free_port()
-    start_server(port)
+    start_server(port, agents=not server_only)  # a test server never takes over the agents' socket
     url = "http://127.0.0.1:%d/" % port
-    if "--server-only" in sys.argv:  # for tests: keep serving, print the address
+    if server_only:  # keep serving, print the address
         print(url, flush=True)
         threading.Event().wait()
     return run_window(url)

@@ -22,6 +22,10 @@
   (the same values you pick from), and marks your choice; before it was a fixed example picture.
 - While a USB print runs, the printer chip (top right) opens its progress with Pause, Stop and "Open its step",
   from any page; Disconnect is hidden until the print ends.
+- Opening the app a second time shows the open window instead of starting a second server (which took
+  over the AI agents' connection and could compete for the printer port).
+- AI agents can see the app window (current_view: page and screenshot), get a step's measuring pictures
+  (step_pictures), and follow a USB print with its estimated time left.
 - What is shown is what is printed: the 3D view and the G-code come from the same model file. A test
   print tool must build exactly that model (checked byte by byte) or nothing is sliced. A G-code made from
   another model (an older version of the app or other settings) is not printed or downloaded until it is
