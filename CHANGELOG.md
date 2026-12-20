@@ -22,6 +22,8 @@
   (the same values you pick from), and marks your choice; before it was a fixed example picture.
 - While a USB print runs, the printer chip (top right) opens its progress with Pause, Stop and "Open its step",
   from any page; Disconnect is hidden until the print ends.
+- The temperature tower is no longer filled solid (PrusaSlicer fills cross-sections under 70 mm² solid):
+  about 25 instead of 42 minutes.
 - Slicer profiles: every calibration (filament on a printer) downloads as a profile for PrusaSlicer (.ini
   config bundle), Cura (.curaprofile) and OrcaSlicer (.json), from the home page (choose the calibration
   and the slicer) or the calibration's page. Each says how to import it, which values are still defaults

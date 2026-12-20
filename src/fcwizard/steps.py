@@ -724,7 +724,9 @@ STEPS: list[Step] = [
         tool="temp_cli",
         short="temperature-tower",
         model=TEMP_TOWER_MODEL,
-        slicer=["--perimeters=2", "--fill-density=10%"],
+        # the tower's cross-section is under PrusaSlicer's 70 mm² "solid infill below area": without 0
+        # every layer was filled solid (about 37 instead of 22 minutes)
+        slicer=["--perimeters=2", "--fill-density=10%", "--solid-infill-below-area=0"],
         why="Each filament has its own best temperature: strong layers, clean overhangs, little stringing.",
         how=[
             "Print the tower: the temperature drops level by level from the bottom.",
