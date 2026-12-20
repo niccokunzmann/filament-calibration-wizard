@@ -82,8 +82,12 @@ with sync_playwright() as pw:
     call("api/usb/print", {"job": retraction["id"]})
     pg.goto(base + "#/f/%s/retraction" % pid)
     pg.wait_for_selector("#printit")
-    pg.locator('[data-t="usb"]').first.click()
-    pg.wait_for_selector("#printit .progress", timeout=30000)
+    pg.locator('#printit [data-t="usb"]').first.click()
+    try:
+        pg.wait_for_selector("#printit .progress", timeout=30000)
+    except Exception:
+        print("PRINTIT", pg.inner_html("#printit")[:3000])
+        raise
     shot(pg, "usb", "#job", 30)
     b.close()
 call("api/usb/stop", {})
