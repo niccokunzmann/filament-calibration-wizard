@@ -416,7 +416,7 @@ def tolerance(spec, holes):
     render("tolerance-holes" if holes else "tolerance-pegs", anchors, {"diameters": ds, "measured": k + 1})
 
 
-def tower(step, spec, best, base, bad=(), strings=None, ring_pad=None):
+def tower(step, spec, best, base, bad=(), strings=None, ring_pad=None, view=(0.45, -1.0, 0.45)):
     """A test print with levels: a green ring around the best level, marks on bad ones."""
     reset()
     ob = import_stl(spec["stl"])
@@ -450,7 +450,7 @@ def tower(step, spec, best, base, bad=(), strings=None, ring_pad=None):
         anchors["bad%d" % j] = Vector((ab.x - 2, (ab.y + bb.y) / 2, zb))
     if strings:
         strings(vs, lo, hi, band)
-    camera(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2), (0.45, -1.0, 0.45), objs=[ob], margin=1.0)
+    camera(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2), view, objs=[ob], margin=1.0)
     render(step + "-best", anchors, notes)
 
 
@@ -480,24 +480,32 @@ def temperature_strings(vs, lo, hi, band):
 
 
 def retraction_strings(best):
+    """Strings across the gap between the tower and the pin on the levels below the best one."""
+
     def f(vs, lo, hi, band):
         for i in range(best):
             z, h, a, b = band(i)
-            left = [v for v in vs if abs(v.z - z) <= h / 2 and v.x < (a.x + b.x) / 2]
-            right = [v for v in vs if abs(v.z - z) <= h / 2 and v.x > (a.x + b.x) / 2]
-            if not left or not right:
+            pts = [v for v in vs if abs(v.z - z) <= h / 2]
+            if len(pts) < 2:
                 continue
-            xl = max(v.x for v in left)
-            xr = min(v.x for v in right)
-            yc = (a.y + b.y) / 2
+            # the gap runs along the axis with the widest empty stretch (y for tower + pin)
+            best_gap = None
+            for ax in ("x", "y"):
+                s = sorted(getattr(v, ax) for v in pts)
+                g = max(zip(s, s[1:]), key=lambda p: p[1] - p[0])
+                if best_gap is None or g[1] - g[0] > best_gap[1][1] - best_gap[1][0]:
+                    best_gap = (ax, g)
+            ax, (p0, p1) = best_gap
+            across = [v for v in pts if getattr(v, ax) > p1 - 0.01]
+            other = "y" if ax == "x" else "x"
+            mid = sum(getattr(v, other) for v in across) / len(across)
             for k in range(3 if i < best - 1 else 1):
                 sag = 1.5 + k
-                tube(
-                    "st%d%d" % (i, k),
-                    [(xl, yc + k - 1, z), ((xl + xr) / 2, yc + k - 1, z - sag), (xr, yc + k - 1, z)],
-                    0.15,
-                    PRINT,
-                )
+                c = mid + k - 1
+                along = [p0, (p0 + p1) / 2, p1]
+                zs = [z, z - sag, z]
+                pts = [(u, c, w) if ax == "x" else (c, u, w) for u, w in zip(along, zs)]
+                tube("st%d%d" % (i, k), pts, 0.15, PRINT)
 
     return f
 
@@ -514,9 +522,17 @@ def main():
     tower("temperature", t, best=len(t["levels"]) // 2, base=1.0, bad=(0, len(t["levels"]) - 1), strings=temperature_strings)
     rt = SPEC["retraction"]
     nb = max(2, len(rt["levels"]) * 2 // 5)
-    tower("retraction", rt, best=nb, base=1.0, strings=retraction_strings(nb))
+    side = (1.0, -0.7, 0.35)  # the numbers on the front and the gap to the pin beside it
+    tower("retraction", rt, best=nb, base=1.0, strings=retraction_strings(nb), view=side)
     rs = SPEC["retraction_speed"]
-    tower("retraction_speed", rs, best=len(rs["levels"]) // 3, base=1.0, strings=retraction_strings(len(rs["levels"]) // 3))
+    tower(
+        "retraction_speed",
+        rs,
+        best=len(rs["levels"]) // 3,
+        base=1.0,
+        strings=retraction_strings(len(rs["levels"]) // 3),
+        view=side,
+    )
     fl = SPEC["volumetric_flow"]
     tower("volumetric_flow", fl, best=len(fl["levels"]) * 2 // 3, base=0.0, bad=(len(fl["levels"]) * 2 // 3 + 1,))
     co = SPEC["cooling"]

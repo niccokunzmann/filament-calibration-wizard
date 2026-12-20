@@ -104,14 +104,17 @@ def _simple_temp_tower() -> None:
             .loft()
         )
         body = body.union(foot.translate((0, 0, base_h)))
-        x1, y0, y1 = r + PIN_GAP + (PIN_D + PIN_FOOT_D) / 2 + 1.5, -p - 1.5, r + 1.5
+        # the base only joins the feet: the block's outline, a strip to the pin and the pin's foot
+        px, py = r + PIN_GAP + PIN_D / 2, r * 0.6
         base = (
             cq.Workplane("XY")
-            .center((x1 - 1.5) / 2, (y0 + y1) / 2)
-            .rect(x1 + 1.5, y1 - y0)
+            .moveTo(r, 0)
+            .lineTo(0, 0)
+            .radiusArc((r, r), r)
+            .close()
             .extrude(base_h)
-            .edges("|Z")
-            .fillet(2.0)
+            .union(cq.Workplane("XY").center((r * 0.5 + px) / 2, py).rect(px - r * 0.5, RT_STRIP).extrude(base_h))
+            .union(cq.Workplane("XY").center(px, py).circle(PIN_FOOT_D / 2).extrude(base_h))
         )
         tower = base.union(body)
         # centre it on the plate like filament-calibrator's tower
@@ -119,6 +122,83 @@ def _simple_temp_tower() -> None:
         return tower.translate((-(bb.xmin + bb.xmax) / 2, -(bb.ymin + bb.ymax) / 2, 0))
 
     tm.make_tower = make_tower
+
+
+# Retraction tests: a D-shaped tower with the value of each level on its flat front, a thin pin behind it
+# (travel over the gap makes the strings) and a narrow strip joining their feet. No infill (steps.py).
+RT_W = 11.0  # width of the flat front: room for "0.4" or "12" at RT_DIGIT
+RT_D = 7.0  # front to back
+RT_DIGIT = 2.8
+RT_GAP = 12.0
+RT_STRIP = 4.0  # width of the strip that joins the two feet
+ARGV: list[str] = []
+
+
+def _arg(name: str, default: float) -> float:
+    if name in ARGV:
+        return float(ARGV[ARGV.index(name) + 1])
+    return default
+
+
+def _label(v: float) -> str:
+    return ("%.2f" % v).rstrip("0").rstrip(".")
+
+
+def _simple_retraction_tower(start_arg: str, step_arg: str) -> None:
+    rm = importlib.import_module("filament_calibrator.retraction_model")
+
+    def make(config):
+        cq = rm.cq
+        n, h, base_h = config.num_levels, config.level_height, config.base_height
+        top = n * h
+        start, step = _arg(start_arg, 0.0), _arg(step_arg, 1.0)
+        r = RT_W / 2
+        # D shape: flat front at y = 0 (numbers), round back
+        body = (
+            cq.Workplane("XY")
+            .moveTo(-r, 0)
+            .lineTo(r, 0)
+            .lineTo(r, RT_D - r)
+            .threePointArc((0, RT_D), (-r, RT_D - r))
+            .close()
+            .extrude(top)
+        )
+        for i in range(n):
+            text = _label(start + i * step)
+            digit = (
+                cq.Workplane("XZ")
+                .text(text, fontsize=RT_DIGIT, distance=ENGRAVE + 1.0, halign="center", valign="center")
+                .translate((0, ENGRAVE, i * h + h / 2))
+            )
+            body = body.cut(digit)
+        py = RT_D + RT_GAP + PIN_D / 2
+        pin = cq.Workplane("XY").center(0, py).circle(PIN_D / 2).extrude(top)
+        foot = (
+            cq.Workplane("XY")
+            .center(0, py)
+            .circle(PIN_FOOT_D / 2)
+            .workplane(offset=(PIN_FOOT_D - PIN_D) / 2)
+            .circle(PIN_D / 2)
+            .loft()
+        )
+        body = body.union(pin).union(foot).translate((0, 0, base_h))
+        # the base only joins the feet: the tower's outline plus a strip to the pin's foot
+        base = (
+            cq.Workplane("XY")
+            .moveTo(-r, 0)
+            .lineTo(r, 0)
+            .lineTo(r, RT_D - r)
+            .threePointArc((0, RT_D), (-r, RT_D - r))
+            .close()
+            .extrude(base_h)
+            .union(cq.Workplane("XY").center(0, (RT_D + py) / 2).rect(RT_STRIP, py - RT_D + 1).extrude(base_h))
+            .union(cq.Workplane("XY").center(0, py).circle(PIN_FOOT_D / 2).extrude(base_h))
+        )
+        model = base.union(body)
+        bb = model.val().BoundingBox()
+        return model.translate((-(bb.xmin + bb.xmax) / 2, -(bb.ymin + bb.ymax) / 2, 0))
+
+    rm._make_retraction_towers = make
 
 
 def _apply_model(mod, spec: dict) -> None:
@@ -131,6 +211,8 @@ def _apply_model(mod, spec: dict) -> None:
         _set_constant(getattr(m, const), const, value)
     if spec.get("simple_temp_tower"):
         _simple_temp_tower()
+    if spec.get("simple_retraction_tower"):
+        _simple_retraction_tower(*spec["simple_retraction_tower"])
     cfg = spec.get("config") or {}
     if not cfg:
         return
@@ -173,12 +255,17 @@ def main() -> int:
     if preview:
         args = args[1:]
     tool, argv = args[0], args[1:]
+    spec = json.loads(os.environ.get("FCW_MODEL") or "{}")
+    extra = [str(a) for a in spec.get("args", [])]  # model options the step fixes (--level-height)
+    cut = argv.index("--extra-slicer-args") if "--extra-slicer-args" in argv else len(argv)
+    argv = argv[:cut] + extra + argv[cut:]
+    ARGV[:] = argv
     if not tool.endswith("_cli") or not tool.replace("_", "").isalnum():
         print("unknown tool %r" % tool, file=sys.stderr)
         return 2
     printers.register_all()
     mod = importlib.import_module("filament_calibrator." + tool)
-    _apply_model(mod, json.loads(os.environ.get("FCW_MODEL") or "{}"))
+    _apply_model(mod, spec)
     if os.environ.get("FCW_EXPECT_STL") and not preview:
         _expect_model(mod, os.environ["FCW_EXPECT_STL"])
     if hasattr(mod, "_render_gcode_templates"):

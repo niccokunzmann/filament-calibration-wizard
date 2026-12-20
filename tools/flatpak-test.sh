@@ -11,6 +11,7 @@ flatpak run --filesystem="$HERE":ro --command=sh "$APP_ID" -c '
   # its own data folder: the test must never add calibrations or filaments to yours
   FCW_DATA=$(mktemp -d); export FCW_DATA
   OUT=$(mktemp)
+  trap "rm -rf $FCW_DATA $OUT" EXIT
   filament-calibration-wizard --server-only > "$OUT" 2>&1 &
   SERVER=$!
   for _ in $(seq 1 120); do grep -q "^http" "$OUT" && break; sleep 0.5; done

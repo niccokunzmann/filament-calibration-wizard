@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Faster test prints: the retraction tests (distance and speed) are one D-shaped tower with each level's
+  value on its flat front and a thin pin behind it, joined by a narrow strip instead of two towers on a
+  plate. Test prints leave infill out where it does not matter for the measurement (temperature,
+  retraction, overhang, bridging, shrinkage, holes and pegs; press-fit keeps it), and their bases only join
+  the parts.
 - Every setting found has its own page with tabs for Cura, PrusaSlicer, OrcaSlicer, the printer and your own
   models: where the setting is, its name there and the value to enter, converted to that program's units
   (PrusaSlicer and OrcaSlicer measure the support angle from the bed, their shrinkage and hole/size

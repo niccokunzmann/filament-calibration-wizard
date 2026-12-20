@@ -508,6 +508,15 @@ _TEMP_ORIGINAL = {
     "TEMP_LABEL_V_OFFSET": 6.0,
     "TEMP_LABEL_H_OFFSET": 25.0,
 }
+# Retraction tests: one D-shaped tower with the value of each level on its flat front, a pin behind it,
+# a narrow strip as base (run_tool.py). 3 mm per level leaves room for the numbers.
+RETRACTION_MODEL = {"simple_retraction_tower": ["--start-retraction", "--retraction-step"], "args": ["--level-height", "3"]}
+RETRACTION_SPEED_MODEL = {"simple_retraction_tower": ["--start-speed", "--speed-step"], "args": ["--level-height", "3"]}
+# hollow walls are enough: strings form on travels, not over infill
+NO_INFILL = ["--perimeters=2", "--fill-density=0%", "--solid-infill-below-area=0"]
+# parts measured with a caliper: hollow too, with 3 solid layers on top and bottom for flat faces
+MEASURE_NO_INFILL = NO_INFILL + ["--top-solid-layers=3", "--bottom-solid-layers=3"]
+
 TEMP_TOWER_MODEL = {
     # Seen from above: a quarter-round block per level with the temperature on its round side and a small
     # 45° overhang on a flat side, and a round pin beside it for strings (run_tool.py).
@@ -726,7 +735,7 @@ STEPS: list[Step] = [
         model=TEMP_TOWER_MODEL,
         # the tower's cross-section is under PrusaSlicer's 70 mm² "solid infill below area": without 0
         # every layer was filled solid (about 37 instead of 22 minutes)
-        slicer=["--perimeters=2", "--fill-density=10%", "--solid-infill-below-area=0"],
+        slicer=NO_INFILL,
         why="Each filament has its own best temperature: strong layers, clean overhangs, little stringing.",
         how=[
             "Print the tower: the temperature drops level by level from the bottom.",
@@ -773,10 +782,12 @@ STEPS: list[Step] = [
         "print",
         tool="retraction_cli",
         short="retraction-test",
+        model=RETRACTION_MODEL,
+        slicer=NO_INFILL,
         why="Pulling the filament back before a travel stops oozing and strings. Too little strings, too much leaves gaps or clogs.",
         how=[
-            "Print the two towers: the retraction distance grows level by level.",
-            "Find the lowest level without strings between the towers.",
+            "Print the tower and pin: the retraction distance grows level by level; the front shows each level's value.",
+            "Find the lowest level without strings between the tower and the pin.",
             "If even the highest level strings, try a higher temperature step down first, or a longer range.",
         ],
         params=[
@@ -816,7 +827,8 @@ STEPS: list[Step] = [
         compute=c_best("retraction_mm", "mm"),
         pictures=[
             Picture(
-                "retraction-best.jpg", "Strings between the towers get fewer level by level. Take the first level without any."
+                "retraction-best.jpg",
+                "Strings between the tower and the pin get fewer level by level. Take the first level without any.",
             )
         ],
         file_params=lambda p: "%g-%gmm" % (float(p["start_retraction"]), float(p["end_retraction"])),
@@ -827,6 +839,8 @@ STEPS: list[Step] = [
         "print",
         tool="retraction_speed_cli",
         short="retraction-speed",
+        model=RETRACTION_SPEED_MODEL,
+        slicer=NO_INFILL,
         why="With the distance fixed, the speed decides whether the filament snaps back cleanly or oozes.",
         how=[
             "Print the towers at your best retraction distance; the speed grows level by level.",
@@ -899,10 +913,10 @@ STEPS: list[Step] = [
                 "surface_width": 8.0,
                 "surface_thickness": 1.2,
                 "surface_spacing": 2.0,
-                "base_margin": 3.0,
+                "base_margin": 1.0,
             }
         },
-        slicer=["--perimeters=2", "--fill-density=10%"],
+        slicer=NO_INFILL,
         results=[Field("best", "Steepest clean angle", "level", "deg")],
         levels=lambda p: nums(p["angles"]),
         compute=c_overhang,
@@ -959,7 +973,7 @@ STEPS: list[Step] = [
         how=["Print the cross.", "Measure the X, Y and Z arms end to end."],
         params=[Param("arm_length", "Arm length", "float", "mm", min=50, max=200, suggest=lambda c: 80.0)],
         model={"config": {"arm_size": 6.0}, "constants": {"shrinkage_model.WINDOW_SIZE": 3.0}},
-        slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
+        slicer=MEASURE_NO_INFILL,
         results=[
             Field(
                 "arm_mm", "Arm length in the model", "float", "mm", "filled in from the test print", prefill=_param("arm_length")
@@ -989,10 +1003,10 @@ STEPS: list[Step] = [
                 "peg_base_height": 1.0,
                 "column_spacing": 15.0,
                 "row_spacing": 16.0,
-                "plate_margin": 3.0,
+                "plate_margin": 2.0,
             }
         },
-        slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
+        slicer=MEASURE_NO_INFILL,
         results=[
             Field("holes", "Holes", "per_level", "mm", "the small upper jaws inside each hole"),
             Field("pegs", "Pegs", "per_level", "mm", "the big lower jaws around each peg"),
@@ -1032,10 +1046,10 @@ STEPS: list[Step] = [
                 "pillar_depth": 6.0,
                 "pillar_height": 6.0,
                 "bridge_thickness": 1.0,
-                "base_margin": 3.0,
+                "base_margin": 1.0,
             }
         },
-        slicer=["--perimeters=2", "--fill-density=10%"],
+        slicer=NO_INFILL,
         results=[Field("best", "Longest good bridge", "level", "mm")],
         levels=lambda p: nums(p["spans"]),
         compute=c_best("max_bridge_mm", "mm"),
@@ -1087,7 +1101,7 @@ STEPS: list[Step] = [
             "Print the plate. Every part has the settings it has on its own.",
             "Measure each part on its own page: Shrinkage, and Holes and pegs.",
         ],
-        slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
+        slicer=MEASURE_NO_INFILL,
     ),
     Step(
         "plate_overhang_bridge",
@@ -1099,7 +1113,7 @@ STEPS: list[Step] = [
         parts=["overhang", "bridging"],
         why="Two tests that are judged by eye and depend on the same fan setting, printed together.",
         how=["Print the plate without supports.", "Judge each part on its own page: Overhangs and Bridges."],
-        slicer=["--perimeters=2", "--fill-density=10%"],
+        slicer=NO_INFILL,
         audit={"bridge_max": 200.0, "no_air": True},
     ),
 ]
