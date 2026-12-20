@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The time estimate includes the heating time without spelling it out.
 - Faster test prints: the retraction tests (distance and speed) are one D-shaped tower with each level's
   value on its flat front and a thin pin behind it, joined by a narrow strip instead of two towers on a
   plate. Test prints leave infill out where it does not matter for the measurement (temperature,

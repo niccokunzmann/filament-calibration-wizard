@@ -112,4 +112,4 @@ def test_estimates_add_the_average_heating_time_after_three_usb_prints(tmp_path,
     assert h == 6.0
     out = estimate.with_heating(e, h)
     assert out["minutes"] == 21 and out["print_minutes"] == 15 and out["heating_minutes"] == 6
-    assert "incl. 6 min heating" in estimate.text(out)
+    assert estimate.text(out) == "21 min · 2 g"  # heating is in the time, not spelled out

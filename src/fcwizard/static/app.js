@@ -308,7 +308,6 @@ function estText(e) {
   if (!e) return "";
   const out = [];
   if (e.minutes != null) out.push(e.minutes >= 60 ? `${Math.floor(e.minutes / 60)} h ${String(e.minutes % 60).padStart(2, "0")} min` : `${e.minutes} min`);
-  if (e.heating_minutes) out[out.length - 1] += ` (incl. ${e.heating_minutes} min heating)`;
   if (e.grams != null) out.push(`${Math.round(e.grams)} g`);
   return out.join(" · ");
 }

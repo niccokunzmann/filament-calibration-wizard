@@ -84,8 +84,6 @@ def text(e: dict | None) -> str:
     if e.get("minutes") is not None:
         h, m = divmod(e["minutes"], 60)
         parts.append("%d h %02d min" % (h, m) if h else "%d min" % m)
-        if e.get("heating_minutes"):
-            parts[-1] += " (incl. %d min heating)" % e["heating_minutes"]
     if e.get("grams") is not None:
         parts.append("%g g" % round(e["grams"]))
     return " · ".join(parts)
