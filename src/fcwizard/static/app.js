@@ -24,38 +24,100 @@ function setCrumbs(parts) {
 function fail(e) { main.innerHTML = `<div class="card bad">${esc(e.message || e)}</div>`; }
 
 // ------------------------------------------------------------------ home: filaments
-// a profile file for one calibration (filament on a printer) and one slicer
-const SLICERS = [["prusaslicer", "PrusaSlicer"], ["cura", "Cura"], ["orcaslicer", "OrcaSlicer"]];
+// the slicer files for one calibration (filament on a printer): a table per program, and a way to start it
+const SLICERS = [["cura", "Cura"], ["prusaslicer", "PrusaSlicer"], ["orcaslicer", "OrcaSlicer"]];
 let PROFILE_MENU = 0;
 
 function profileMenu(projects, pid) {
   const id = "pm" + ++PROFILE_MENU;
   const which = projects && projects.length > 1
-    ? `<select data-pm-project>${projects.map((p) => `<option value="${esc(p.id)}"${p.id === pid ? " selected" : ""}>${esc(p.name)} on ${esc(p.printer_name || p.printer)}</option>`).join("")}</select>`
+    ? `<p class="row"><label>Calibration <select data-pm-project>${projects.map((p) => `<option value="${esc(p.id)}"${p.id === pid ? " selected" : ""}>${esc(p.name)} on ${esc(p.printer_name || p.printer)}</option>`).join("")}</select></label></p>`
     : `<input type="hidden" data-pm-project value="${esc(pid)}">`;
   setTimeout(() => wireProfileMenu(id), 0);
-  return `<form id="${id}" class="row profilemenu">${which}
-    <select data-pm-slicer>${SLICERS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
-    <a class="button" data-pm-get href="#">Download profile</a></form>
-    <p class="muted small" data-pm-info></p>`;
+  return `<div id="${id}" class="slicerfiles">${which}
+    <div class="tabs">${SLICERS.map(([v, t], i) => `<button type="button" class="tab${i ? "" : " on"}" data-sl="${v}">${t}</button>`).join("")}</div>
+    <div data-pm-body><p class="muted">…</p></div></div>`;
+}
+
+function slicerTable(pid, sl, d) {
+  const L = d.launch;
+  const rows = d.files.map((f) => `<tr>
+      <td><a class="button" href="/api/projects/${encodeURIComponent(pid)}/slicer-files/${sl}/${f.kind}" download="${esc(f.file)}">${esc(f.label)}</a>
+        <div class="muted small">${esc(f.file)}</div></td>
+      <td>${f.differs.length
+        ? `<b>Yes</b>: ${f.differs.length} calibrated value${f.differs.length > 1 ? "s" : ""}<ul class="small">${f.differs.map(([k, v]) => `<li>${esc(k.replaceAll("_", " "))}: ${esc(v)}</li>`).join("")}</ul>`
+        : '<span class="muted">No: standard values, nothing calibrated changes them</span>'}</td>
+      <td class="small">${esc(f.import)}${f.note ? `<p class="muted">${esc(f.note)}</p>` : ""}</td>
+      <td><ul class="small">${f.contents.map(([k, v]) => `<li>${esc(k.replaceAll("_", " "))}${v ? ": " + esc(v) : ""}</li>`).join("")}</ul></td></tr>`).join("");
+  const last = `<tr><td colspan="4"><p class="row">
+      ${L.found ? `<button type="button" data-open>Open ${esc(L.program)} with these settings</button>`
+        : `<a class="button" href="#/settings">Set up the command for ${esc(L.program)}</a><span class="muted">${esc(L.program)} was not found on this computer.</span>`}
+      <button type="button" class="secondary" data-cmd>Show the command</button>
+      ${L.found ? `<a class="button secondary" href="#/settings">Change the command</a>` : ""}</p>
+      <p class="muted small" data-open-msg></p></td></tr>`;
+  return `<table class="slicer-files"><thead><tr><th>Download</th><th>Differs from a new profile?</th><th>How to import it</th><th>What is in it</th></tr></thead>
+    <tbody>${rows}${last}</tbody></table>`;
 }
 
 async function wireProfileMenu(id) {
-  const f = document.getElementById(id);
-  if (!f) return;
-  const info = f.nextElementSibling;
+  const box = document.getElementById(id);
+  if (!box) return;
+  const body = box.querySelector("[data-pm-body]");
+  let sl = SLICERS[0][0];
   const update = async () => {
-    const pid = f.querySelector("[data-pm-project]").value, sl = f.querySelector("[data-pm-slicer]").value;
-    f.querySelector("[data-pm-get]").href = `/api/projects/${encodeURIComponent(pid)}/profile/${sl}`;
-    try {
-      const i = await api(`/projects/${encodeURIComponent(pid)}/profile/${sl}/info`);
-      info.innerHTML = esc(i.how_to_import)
-        + (i.set_by_hand.length ? " Set by hand: " + i.set_by_hand.map((s) => `${esc(s.name)} = ${esc(s.value)}`).join(", ") + "." : "")
-        + (i.from_defaults.length ? " Not calibrated yet, so defaults: " + i.from_defaults.map(esc).join(", ") + "." : "");
-    } catch (e) { info.textContent = ""; }
+    const pid = box.querySelector("[data-pm-project]").value;
+    body.innerHTML = '<p class="muted">…</p>';
+    let d;
+    try { d = await api(`/projects/${encodeURIComponent(pid)}/slicer-files/${sl}`); } catch (e) { body.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+    body.innerHTML = slicerTable(pid, sl, d);
+    const msg = body.querySelector("[data-open-msg]");
+    body.querySelector("[data-cmd]").onclick = () => ask(d.launch.display
+      ? `${d.launch.configured ? "Your command" : "Found on this computer"}: ${d.launch.display}`
+      : `No command: ${d.launch.program} was not found. Set its command in Settings.`, {cancel: ""});
+    const op = body.querySelector("[data-open]");
+    if (op) op.onclick = async () => {
+      op.disabled = true;
+      try {
+        const r = await api(`/projects/${encodeURIComponent(pid)}/slicer-files/${sl}/open`, {method: "POST"});
+        msg.textContent = `Started: ${r.started}. The files are in your Downloads folder. ${r.after}`;
+      } catch (e) { msg.textContent = e.message; }
+      op.disabled = false;
+    };
   };
-  f.querySelectorAll("select").forEach((s) => s.onchange = update);
+  box.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+    box.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+    sl = t.dataset.sl;
+    update();
+  });
+  const sel = box.querySelector("select[data-pm-project]");
+  if (sel) sel.onchange = update;
   update();
+}
+
+// Settings: the commands that start the slicers (only the person changes them, not an AI agent)
+async function settingsPage() {
+  setCrumbs([["Settings", "#/settings"]]);
+  const [cmds, st] = await Promise.all([api("/slicer-commands"), api("/settings")]);
+  main.innerHTML = `<h1>Settings</h1>
+    <h2>Slicer programs</h2>
+    <p>The command that starts each program from a calibration's “Open … with these settings”. Leave it empty to
+    use the one found on this computer. It runs without a shell; <code>{printer}</code>, <code>{print}</code>,
+    <code>{filament}</code> and <code>{material}</code> become the saved files (when the program has none of them,
+    the usual arguments are added). AI agents can start a program but cannot change these commands.</p>
+    <form id="cmds"><table class="slicer-files"><thead><tr><th>Program</th><th>Command</th><th>Found?</th></tr></thead><tbody>
+    ${Object.entries(cmds).map(([id, c]) => `<tr><td>${esc(c.program)}</td>
+      <td><input name="${id}" class="wide-in" value="${esc(st.slicer_commands[id] || "")}" placeholder="${esc(c.configured ? "" : c.command || "not found")}" spellcheck="false">
+        ${c.args ? `<div class="muted small">Added when the command has no placeholder: <code>${esc(c.args)}</code></div>` : ""}</td>
+      <td>${c.found ? '<span class="ok">yes</span>' : '<span class="bad">no</span>'}</td></tr>`).join("")}
+    </tbody></table><p class="row"><button>Save</button><span id="cmdmsg" class="muted"></span></p></form>`;
+  document.getElementById("cmds").onsubmit = async (ev) => {
+    ev.preventDefault();
+    try {
+      await api("/settings", {method: "PUT", body: JSON.stringify({slicer_commands: Object.fromEntries(new FormData(ev.target))})});
+      await settingsPage();
+      document.getElementById("cmdmsg").textContent = "Saved.";
+    } catch (e) { document.getElementById("cmdmsg").textContent = e.message; }
+  };
 }
 
 async function home() {
@@ -96,7 +158,7 @@ async function home() {
     <div class="grid">${projects.map((p) => `<a class="card" href="#/f/${esc(p.id)}" style="text-decoration:none;color:inherit">
       <b>${esc(p.name)}</b><br><span class="muted">${esc(p.type)} ${esc(p.color || "")} on ${esc(p.printer_name || p.printer)}</span><br>
       <span class="badge ${p.done ? "started" : ""}">${p.done} steps done</span></a>`).join("")}</div>
-    ${projects.length ? `<h2>Slicer profiles</h2>${profileMenu(projects, projects[0].id)}` : ""}
+    ${projects.length ? `<h2>Slicer files</h2>${profileMenu(projects, projects[0].id)}` : ""}
     ${mine.length ? `<h2>Your printers</h2><table class="plain">${mine.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.model_name)}</span></td>
       <td>${esc(settingsText(p.settings)) || '<span class="muted">nothing found yet</span>'}</td><td class="muted">${p.calibrations.length} filament(s)</td></tr>`).join("")}</table>` : ""}
     ${fils.length ? `<h2>Your filaments</h2><table class="plain">${fils.map((f) => `<tr><td><b>${esc(f.name)}</b><br><span class="muted">${esc(f.type)} ${esc(f.color || "")}</span></td>
@@ -202,7 +264,7 @@ async function project(pid) {
     <h2>Settings found so far</h2>
     ${settings.length ? `<table class="found">${settings.map(([k, v]) => `<tr><td><a href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">${esc(k.replaceAll("_", " "))}</a></td><td><b>${esc(v)}</b></td><td><a class="muted" href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">How to set it in Cura and others →</a></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}
     <h2>Filament used</h2><div id="usage"><p class="muted">…</p></div>
-    <h2>Slicer profile</h2>${profileMenu(null, pid)}
+    <h2>Slicer files</h2>${profileMenu(null, pid)}
     <p class="row"><a class="button secondary" href="/api/projects/${esc(pid)}/export.yaml">Download all results (YAML)</a>
       <button class="secondary" id="del">Delete this filament</button></p>
     <div class="card muted">${esc(p.printer_profile.notes || "")}</div>`;
@@ -935,6 +997,7 @@ async function route() {
     else if (parts[0] === "f" && parts.length === 3) await stepPage(parts[1], parts[2]);
     else if (parts[0] === "f" && parts.length === 4 && parts[2] === "set") await settingPage_(parts[1], parts[3]);
     else if (parts[0] === "about") await about(parts[1]);
+    else if (parts[0] === "settings") await settingsPage();
     else await home();
   } catch (e) { fail(e); }
   window.scrollTo(0, 0);

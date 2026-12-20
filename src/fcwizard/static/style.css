@@ -123,3 +123,11 @@ ul.credit-list li { margin: 0.3rem 0; }
 form.profilemenu { align-items: center; }
 form.profilemenu select { width: auto; }
 .small { font-size: .9em; }
+
+/* slicer files: one row per file, the last row starts the program */
+table.slicer-files { width: 100%; border-collapse: collapse; margin: .5rem 0 1rem; }
+table.slicer-files th, table.slicer-files td { text-align: left; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--line, #e4dccf); }
+table.slicer-files ul { margin: .2rem 0; padding-left: 1.1rem; }
+table.slicer-files .button { white-space: nowrap; }
+table.slicer-files td .row { margin: 0; align-items: center; }
+.small { font-size: .88em; }

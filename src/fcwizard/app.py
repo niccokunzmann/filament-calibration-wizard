@@ -350,7 +350,11 @@ def app_settings() -> dict:
 @app.get("/api/settings")
 def get_settings():
     s = app_settings()
-    return {"agents": bool(s.get("agents")), "desktop": bool(os.environ.get("FCW_USB"))}
+    return {
+        "agents": bool(s.get("agents")),
+        "desktop": bool(os.environ.get("FCW_USB")),
+        "slicer_commands": dict(s.get("slicer_commands") or {}),
+    }
 
 
 @app.put("/api/settings")
@@ -360,6 +364,25 @@ def put_settings(request: Request, body: dict = Body(...)):
     s = app_settings()
     if "agents" in body:
         s["agents"] = bool(body["agents"])
+    if "slicer_commands" in body:
+        from . import launch
+
+        cmds = dict(s.get("slicer_commands") or {})
+        for k, v in dict(body["slicer_commands"] or {}).items():
+            if k not in launch.PROGRAMS:
+                raise HTTPException(400, "unknown program %r" % k)
+            v = str(v or "").strip()
+            if len(v) > 500 or "\n" in v:
+                raise HTTPException(400, "one line, at most 500 characters")
+            try:
+                launch.shlex.split(v)
+            except ValueError as e:
+                raise HTTPException(400, "cannot read the command: %s" % e) from None
+            if v:
+                cmds[k] = v
+            else:
+                cmds.pop(k, None)  # empty: find the program again
+        s["slicer_commands"] = cmds
     _settings_file().parent.mkdir(parents=True, exist_ok=True)
     _settings_file().write_text(json.dumps(s))
     return get_settings()
@@ -595,6 +618,99 @@ def profile_save(pid: str, slicer: str):
         n += 1
     target.write_bytes(content)
     return info | {"saved": str(target)}
+
+
+# --- the slicer files of a calibration (Cura: printer, material, print; PrusaSlicer: printer, print, filament)
+def _slicer_parts(pid: str, slicer: str) -> list[dict]:
+    from . import slicer_files
+
+    v = _view(_project(pid))
+    try:
+        return slicer_files.parts(_project(pid), v["settings"], PRINTERS.get(v["printer"]), slicer)
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from None
+
+
+def _launch_info(slicer: str) -> dict:
+    from . import launch
+
+    cmd = (app_settings().get("slicer_commands") or {}).get(slicer, "")
+    configured = bool(cmd)
+    if not cmd:
+        cmd = launch.detect(slicer)
+    return {
+        "program": launch.PROGRAMS[slicer]["program"],
+        "command": cmd,
+        "configured": configured,
+        "found": bool(cmd) and launch.available(cmd),
+        "after": launch.PROGRAMS[slicer]["after"],
+        "args": launch.PROGRAMS[slicer]["args"],
+    }
+
+
+@app.get("/api/slicer-commands")
+def slicer_commands():
+    from . import launch
+
+    return {k: _launch_info(k) for k in launch.PROGRAMS}
+
+
+@app.get("/api/projects/{pid}/slicer-files/{slicer}")
+def slicer_files_list(pid: str, slicer: str):
+    """The files for one program: what is in each, what the calibration changed, how to import it, how to start it."""
+    parts = [{k: v for k, v in p.items() if k != "content"} for p in _slicer_parts(pid, slicer)]
+    info = _launch_info(slicer)
+    from . import launch
+
+    files = {p["kind"]: str(downloads_dir() / p["file"]) for p in parts}
+    info["argv"] = launch.argv(info["command"], slicer, files) if info["command"] else []
+    info["display"] = launch.shlex.join(info["argv"])
+    return {"slicer": slicer, "files": parts, "launch": info}
+
+
+@app.get("/api/projects/{pid}/slicer-files/{slicer}/{kind}")
+def slicer_file(pid: str, slicer: str, kind: str):
+    p = next((p for p in _slicer_parts(pid, slicer) if p["kind"] == kind), None)
+    if p is None:
+        raise HTTPException(404, "no %s file for %s" % (kind, slicer))
+    return Response(
+        p["content"],
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="%s"' % p["file"]},
+    )
+
+
+def _save_parts(pid: str, slicer: str) -> dict[str, str]:
+    out_dir = downloads_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    saved = {}
+    for p in _slicer_parts(pid, slicer):
+        (out_dir / p["file"]).write_bytes(p["content"])  # the same name: the newest settings
+        saved[p["kind"]] = str(out_dir / p["file"])
+    return saved
+
+
+@app.post("/api/projects/{pid}/slicer-files/{slicer}/save")
+def slicer_files_save(pid: str, slicer: str):
+    """Save all files for this program into Downloads."""
+    return {"saved": _save_parts(pid, slicer)}
+
+
+@app.post("/api/projects/{pid}/slicer-files/{slicer}/open")
+def slicer_open(pid: str, slicer: str):
+    """Save the files into Downloads and start the program with them (the command from the settings, or the one found)."""
+    from . import launch
+
+    info = _launch_info(slicer)
+    if not info["command"]:
+        raise HTTPException(409, "%s was not found on this computer: set its command in Settings" % info["program"])
+    saved = _save_parts(pid, slicer)
+    argv = launch.argv(info["command"], slicer, saved)
+    try:
+        ran = launch.start(argv)
+    except OSError as e:
+        raise HTTPException(409, "could not start %s: %s" % (info["program"], e)) from None
+    return {"saved": saved, "started": launch.shlex.join(ran), "after": info["after"]}
 
 
 @app.get("/healthz", include_in_schema=False)

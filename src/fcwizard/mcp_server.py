@@ -617,6 +617,51 @@ def t_log_other(api, a):
 
 
 @tool(
+    "slicer_files",
+    "The files for one slicer, split as the program keeps them (Cura: printer, material, print settings; PrusaSlicer:"
+    " printer, print settings, filament; OrcaSlicer: filament): for each what is in it, which values the calibration"
+    " changed and how to import it, and whether the program is found on this computer. save=true saves them into"
+    " Downloads. Ask the person which filament and printer first.",
+    _obj(
+        {
+            "project_id": S_PID,
+            "slicer": {"type": "string", "enum": ["cura", "prusaslicer", "orcaslicer"]},
+            "save": {"type": "boolean", "description": "save the files into Downloads"},
+        },
+        ["project_id", "slicer"],
+    ),
+    read_only=False,
+)
+def t_slicer_files(api, a):
+    slicer = str(a.get("slicer") or "")
+    if slicer not in ("prusaslicer", "cura", "orcaslicer"):
+        raise ToolError("slicer must be cura, prusaslicer or orcaslicer")
+    pid = _id(a, "project_id")
+    out = api.call("GET", "/api/projects/%s/slicer-files/%s" % (pid, slicer))
+    if a.get("save"):
+        out["saved"] = api.call("POST", "/api/projects/%s/slicer-files/%s/save" % (pid, slicer))["saved"]
+    return out
+
+
+@tool(
+    "open_in_slicer",
+    "Save the calibration's files for a slicer into Downloads and start that program on the person's computer with"
+    " them (the command the person set in Settings, or the one found). Agents cannot change the command. Ask the"
+    " person first: it opens a window.",
+    _obj(
+        {"project_id": S_PID, "slicer": {"type": "string", "enum": ["cura", "prusaslicer", "orcaslicer"]}},
+        ["project_id", "slicer"],
+    ),
+    desktop=True,
+)
+def t_open_slicer(api, a):
+    slicer = str(a.get("slicer") or "")
+    if slicer not in ("prusaslicer", "cura", "orcaslicer"):
+        raise ToolError("slicer must be cura, prusaslicer or orcaslicer")
+    return api.call("POST", "/api/projects/%s/slicer-files/%s/open" % (_id(a, "project_id"), slicer))
+
+
+@tool(
     "slicer_profile",
     "The slicer profile of a calibration (one filament on one printer) for PrusaSlicer, Cura or OrcaSlicer: saves"
     " the file into the Downloads folder (save false: only the values) and says how to import it, which values came"

@@ -42,6 +42,9 @@
   another model (an older version of the app or other settings) is not printed or downloaded until it is
   generated again; the page says whether the G-code prints the model shown.
 - Overhang test rebuilt bottom-up: each slab grows from the base and leans out at its angle from straight up (0° vertical, 90° flat); the angle is on the base in front of it. (Before, the slabs hung down from the top of a wall and started in the air.)
+- Slicer files: Cura printer settings, custom material and print settings; PrusaSlicer printer, print settings and filament; OrcaSlicer filament. A table per program: download, whether it differs from a new profile (the calibrated values), how to import it, what is in it, and a button to open the program with these settings.
+- Settings page: the command that starts each slicer (found on the computer or set by you; AI agents cannot change it). The Flatpak may start programs on the computer for this (flatpak-spawn --host).
+- MCP: slicer_files (the files, what they contain, save them), open_in_slicer.
 - Every test page shows "Print it" with the SD card and USB tabs; without a current G-code they offer "Generate the G-code" instead of hiding.
 - AI agents can close or restart the app (MCP close_app, restart_app), never while a USB print runs or is paused; a restart opens the page that was open and keeps USB access.
 - `make open`: the installed app with USB access (dialout) even before a new login.

@@ -19,6 +19,9 @@ finish-args:
   - --filesystem=xdg-download
   # The printer on USB (serial port /dev/ttyUSB*, /dev/ttyACM*): Flatpak has no narrower permission for serial ports
   - --device=all
+  # "Open Cura/PrusaSlicer/OrcaSlicer with these settings": starts the person's own slicer on the computer
+  # (flatpak-spawn --host) with the command found or set in Settings; AI agents cannot change that command.
+  - --talk-name=org.freedesktop.Flatpak
 cleanup-commands:
   # PrusaSlicer itself is not offered as an app of this Flatpak; only its command line is used.
   - rm -f /app/share/applications/com.prusa3d.* /app/share/metainfo/com.prusa3d.*
