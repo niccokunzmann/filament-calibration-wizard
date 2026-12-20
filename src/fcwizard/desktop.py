@@ -92,6 +92,9 @@ def unique(path: Path) -> Path:
     return p
 
 
+_PRIMARY = None  # the registered Gtk.Application of this process, reused by run_window
+
+
 def already_open() -> bool:
     """True when the app window is open in another process: then that window is shown and this process
     starts no server of its own (two servers would fight over the printer port and the agents' socket)."""
@@ -110,6 +113,8 @@ def already_open() -> bool:
     if probe.get_is_remote():
         probe.activate()  # bring the open window to the front
         return True
+    global _PRIMARY
+    _PRIMARY = probe  # registered on the bus: a second Gtk.Application with this id would fail
     return False
 
 
@@ -122,7 +127,8 @@ def run_window(url: str) -> int:
 
     # the window test (make flatpak-test) must not hand over to an app window that is already open
     flags = Gio.ApplicationFlags.NON_UNIQUE if os.environ.get("FCW_WINDOW_TEST") else Gio.ApplicationFlags.DEFAULT_FLAGS
-    app = Gtk.Application(application_id=APP_ID, flags=flags)
+    app = _PRIMARY if _PRIMARY is not None and not os.environ.get("FCW_WINDOW_TEST") else None
+    app = app or Gtk.Application(application_id=APP_ID, flags=flags)
 
     def notice(view, text):
         view.evaluate_javascript("window.fcwNotice && window.fcwNotice(%r)" % text, -1, None, None, None, None, None)
