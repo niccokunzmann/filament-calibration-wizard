@@ -14,6 +14,8 @@
 - The printer chip says when a printer is found (and whether it needs permission), and an open printer dialog
   shows a printer as soon as it is plugged in.
 - Licenses longer than three lines are folded: the first line, the full text on a click.
+- `make screenshots` takes the app's screenshots for the website and the metainfo again, from the installed
+  Flatpak with a demo calibration and the pretend printer.
 - Retraction distance and speed: "What you see" draws the two towers with the levels of your own test print
   (the same values you pick from), and marks your choice; before it was a fixed example picture.
 - While a USB print runs, the printer chip (top right) opens its progress with Pause, Stop and "Open its step",

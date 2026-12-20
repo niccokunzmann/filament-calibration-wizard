@@ -10,7 +10,7 @@ BUILDER  ?= flatpak run --user org.flatpak.Builder
 
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
 .PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site
-.PHONY: guides licenses estimates
+.PHONY: guides licenses estimates screenshots
 .PHONY: help setup run test format lint reuse check build clean
 help:
 	@echo "make setup        venv (filament-calibrator, gcode-audit from $(AUDIT), FastAPI) + git hooks"
@@ -22,6 +22,7 @@ help:
 	@echo "make flatpak-sign sign repo/ with the key shared with child-time-keeper (GPG_PRIVATE_KEY=...)"
 	@echo "make flatpak-test generate test prints (PrusaSlicer + safety check) and open the window inside the installed Flatpak"
 	@echo "make guides       the measuring pictures (static/guides/*.jpg): models, Blender render, numbers (BLENDER=...)"
+	@echo "make screenshots  the app's screenshots (website + metainfo) from the installed Flatpak (make flatpak first)"
 	@echo "make estimates    print time and filament of every test at the suggested settings (in the installed Flatpak: make flatpak first)"
 	@echo "make check        format check, lint, REUSE, secrets, tests (run before every commit)"
 	@echo "make licenses     the Licenses tab (REUSE + pip-licenses)"
@@ -85,6 +86,10 @@ GPG_PRIVATE_KEY ?= ../child-time-keeper/flatpak-repo-private.asc
 flatpak-sign:
 	sh tools/flatpak-sign.sh $(GPG_PRIVATE_KEY) packaging/flatpak/flatpak-repo.gpg repo $(APP_ID)
 
+SHOTS_VENV = build/shots-venv
+screenshots:
+	test -x $(SHOTS_VENV)/bin/python || { uv venv -q --python 3.12 $(SHOTS_VENV) && VIRTUAL_ENV=$(SHOTS_VENV) uv pip install -q playwright && $(SHOTS_VENV)/bin/python -m playwright install firefox; }
+	tools/screenshots.sh $(SHOTS_VENV)/bin/python website/static/screenshots
 site: ## the website (Hugo 0.172.2) with the signed Flatpak repository in website/public
 	python3 -I packaging/pages/prepare_site.py --repo repo --version "$(VERSION)" --gpg-public-key packaging/flatpak/flatpak-repo.gpg
 	hugo --source website --minify
