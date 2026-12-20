@@ -41,6 +41,7 @@
   print tool must build exactly that model (checked byte by byte) or nothing is sliced. A G-code made from
   another model (an older version of the app or other settings) is not printed or downloaded until it is
   generated again; the page says whether the G-code prints the model shown.
+- Overhang test rebuilt bottom-up: each slab grows from the base and leans out at its angle from straight up (0° vertical, 90° flat); the angle is on the base in front of it. (Before, the slabs hung down from the top of a wall and started in the air.)
 - The app remembers the last open page across restarts; agents can open it again (MCP open_page last=true).
 - Heating time: USB prints measure how long they wait for the bed and nozzle; after 3 such prints on a printer, every time estimate adds their average ("incl. 6 min heating"). The slicer's own time leaves heating out.
 - Every test print shows its values: linear advance (K on the front of a smaller 40 mm box), cooling (fan % on the column, 3 mm levels, no infill, a small foot), overhang (angle on the back of the wall), bridges (span on a tab), holes and pegs (diameter next to each).

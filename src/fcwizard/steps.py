@@ -908,11 +908,14 @@ STEPS: list[Step] = [
         short="overhang-test",
         why="How steep can a wall lean out before it needs support? Fan and temperature decide.",
         how=[
-            "Print without supports.",
-            "Pick the steepest angle that is still clean underneath.",
+            "Print without supports: each slab grows from the base and leans out more the higher its angle "
+            "(measured from straight up: 0° is a vertical wall, 90° would be flat). The angle is on the base in front of it.",
+            "Look under the slabs: pick the steepest angle whose underside is still clean.",
             "If overhangs droop early, raise the fan or lower the temperature and print again.",
         ],
-        params=[Param("angles", "Angles", "floats", "degrees from vertical", suggest=lambda c: "30,35,40,45,50,55,60,65,70")],
+        params=[
+            Param("angles", "Angles", "floats", "degrees from straight up (0-90)", suggest=lambda c: "30,35,40,45,50,55,60,65,70")
+        ],
         model={
             "labelled_overhang": True,
             "config": {

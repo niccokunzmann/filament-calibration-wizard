@@ -323,17 +323,36 @@ def _labelled_pa_tower() -> None:
 
 
 def _labelled_overhang() -> None:
+    """Overhang test built bottom-up: each slab grows from the base and leans out (+Y) as it rises, at its
+    angle from straight up (0 = vertical, 90 = flat). Its underside is the overhang to judge. The angle is
+    raised on the base in front of each slab; the base is only a strip under the feet and the labels."""
     om = importlib.import_module("filament_calibrator.overhang_model")
-    orig = om._make_overhang_test
 
     def make(config):
         cq = om.cq
-        body = orig(config)
-        tw, td = om.total_width(config), om.total_depth(config)
-        x0, stepx = -tw / 2 + config.surface_width / 2, config.surface_width + config.surface_spacing
-        for i, angle in enumerate(config.angles):  # on the back of the wall, under each surface
-            body = _engrave_front(cq, body, _label(angle), x0 + i * stepx, -td / 2, config.base_height + 3.0)
-        return body
+        w, t, L, b = config.surface_width, config.surface_thickness, config.surface_length, config.base_height
+        n = len(config.angles)
+        pitch = w + config.surface_spacing
+        x0 = -(n - 1) * pitch / 2
+        label_d = LB_DIGIT + 1.6
+        body = (
+            cq.Workplane("XY")
+            .center(0, (t - label_d) / 2)
+            .rect(n * pitch - config.surface_spacing + 2 * config.base_margin, t + label_d + 2 * config.base_margin)
+            .extrude(b)
+        )
+        for i, angle in enumerate(config.angles):
+            a = max(0.0, min(90.0, float(angle)))
+            x = x0 + i * pitch
+            slab = (
+                cq.Workplane("XY")
+                .box(w, t, L, centered=(True, False, False))
+                .rotate((0, 0, 0), (1, 0, 0), -a)  # lean towards +Y as it goes up
+                .translate((x, 0, b))
+            )
+            body = body.union(slab).union(_raised_top(cq, _label(a), x, -label_d / 2 - 0.3, b))
+        # nothing below the plate
+        return body.intersect(cq.Workplane("XY").box(1000, 1000, 1000, centered=(True, True, False)))
 
     om._make_overhang_test = make
 
