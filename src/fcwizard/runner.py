@@ -265,6 +265,29 @@ def job_for_step(job: dict, sid: str) -> dict:
     return job
 
 
+def prefill(job: dict, sid: str) -> dict:
+    """Measurement fields of a step that its finished test print already fixes (e.g. the line width it was sliced with)."""
+    step = S.BY_ID.get(sid)
+    if not step or job.get("status") != "done":
+        return {}
+    j = job_for_step(job, sid)
+    name = (j.get("files") or {}).get("gcode")
+    gpath = job_dir(j["id"]) / name if name else None
+    if gpath is not None and not gpath.exists():
+        gpath = None
+    out = {}
+    for f in step.results:
+        if f.prefill is None:
+            continue
+        try:
+            v = f.prefill(j, gpath)
+        except (OSError, ValueError, TypeError):
+            v = None
+        if v is not None:
+            out[f.name] = v
+    return out
+
+
 def rewrite_firmware_retraction(text: str, default_speed: float) -> tuple[str, int]:
     """For firmware without FWRETRACT: turn M207 S<len> [F<mm/min>] + G10/G11 into G1 E moves.
 

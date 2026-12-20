@@ -14,6 +14,8 @@
 - The printer chip says when a printer is found (and whether it needs permission), and an open printer dialog
   shows a printer as soon as it is plugged in.
 - Licenses longer than three lines are folded: the first line, the full text on a click.
+- Measurement fields that the test print already fixes are filled in when it is made (on the SD card or
+  over USB): the line width of the flow cube (Expected width) and the arm length of the shrinkage print.
 - The AI agents page shows how to add the app to Claude Code, OpenAI Codex, Gemini CLI, VS Code (GitHub
   Copilot), Cursor, and to OpenCode with an open model running on your computer (Ollama).
 

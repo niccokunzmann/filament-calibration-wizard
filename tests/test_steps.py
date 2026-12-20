@@ -135,3 +135,24 @@ def test_estimates(tmp_path):
     for st in S.STEPS:  # every test print has an estimate for the Vyper
         if st.kind == "print":
             assert S.ESTIMATES["anycubic-vyper"][st.id]["minutes"] > 0, st.id
+
+
+def test_prefill_from_the_test_print(tmp_path, monkeypatch):
+    """The line width a cube was sliced with and the arm length of a shrinkage print are filled in."""
+    from fcwizard import runner
+    from fcwizard import steps as S
+
+    g = tmp_path / "cube.gcode"
+    g.write_text("G1 X1\n; nozzle_diameter = 0.4\n; extrusion_width = 0.45\n; external_perimeter_extrusion_width = 0\n")
+    assert S.gcode_line_width(g) == 0.45
+    g.write_text("; nozzle_diameter = 0.6\n; external_perimeter_extrusion_width = 112.5%\n")
+    assert S.gcode_line_width(g) == 0.675
+    monkeypatch.setenv("FCW_DATA", str(tmp_path / "data"))
+    jid = "1" * 32
+    runner.job_dir(jid).mkdir(parents=True)
+    (runner.job_dir(jid) / "c.gcode").write_text("; nozzle_diameter = 0.4\n; extrusion_width = 0.45\n")
+    job = {"id": jid, "status": "done", "step": "extrusion_multiplier", "params": {}, "files": {"gcode": "c.gcode"}}
+    assert runner.prefill(job, "extrusion_multiplier") == {"expected": 0.45}
+    assert runner.prefill(dict(job, status="running"), "extrusion_multiplier") == {}
+    shrink = {"id": jid, "status": "done", "step": "shrinkage", "params": {"arm_length": 60}, "files": {}}
+    assert runner.prefill(shrink, "shrinkage") == {"arm_mm": 60.0}

@@ -204,13 +204,14 @@ async function stepPage(pid, sid) {
     ${sid === "esteps" ? usbHelper(pid, sid, p, rec) : ""}
     ${(st.parts || []).length ? `<div class="card"><h2>2. Measure</h2><p>Measure each part on its own page: ${st.parts.map((x) => `<a href="#/f/${esc(pid)}/${esc(x.id)}">${esc(x.title)}</a>`).join(", ")}.</p></div>` : `<div class="card"><h2>${st.kind === "print" ? "2. What you see" : "Your measurements"}</h2>
       ${pictures ? `<div class="pictures">${pictures}</div>` : ""}
-      <form id="res" class="grid">${st.results.map((f) => field(f, results[f.name], levels)).join("")}
+      <form id="res" class="grid">${st.results.map((f) => field(f, results[f.name] ?? lastJob?.prefill?.[f.name], levels)).join("")}
         <div><label>&nbsp;</label><button>Save</button></div></form>
       <div id="computed">${computedHtml(rec.computed)}</div></div>`}
     ${sid !== "esteps" ? usbHelper(pid, sid, p, rec) : ""}
     <p class="row"><a class="button secondary" href="#/f/${esc(pid)}">All steps</a>
       ${next ? `<a class="button" href="#/f/${esc(pid)}/${next.id}">Next: ${esc(next.title)}</a>` : ""}</p>`;
   CURRENT_PRINTER = p.printer;
+  CURRENT_STEP = sid;
   wireUsbHelper(pid, sid);
   if (st.kind === "print") {
     const form = document.getElementById("gen");
@@ -353,6 +354,16 @@ async function printerDialog() {
   d.showModal();
 }
 let CURRENT_PRINTER = "anycubic-vyper";
+let CURRENT_STEP = null;
+// A finished test print fixes some measurement fields (e.g. the line width it was sliced with): fill in the empty ones.
+function applyPrefill(values) {
+  const form = document.getElementById("res");
+  if (!form || !values) return;
+  for (const [k, v] of Object.entries(values)) {
+    const el = form.querySelector(`input[name="${k}"]`);
+    if (el && el.value === "") { el.value = v; el.classList.add("prefilled"); }
+  }
+}
 
 // Linux: serial ports belong to a group (dialout; uucp on Arch) the user must be in. The app runs in a
 // sandbox and cannot change groups itself (that needs the administrator password): it shows how.
@@ -501,6 +512,7 @@ async function watchJob(jid, done) {
       ${files.gcode ? '<div id="printit" class="printit"></div>' : ""}
 `;
     if (files.gcode) printIt(jid, j);
+    applyPrefill((j.prefill || {})[CURRENT_STEP]);
     if (done) done();
     return;
   }

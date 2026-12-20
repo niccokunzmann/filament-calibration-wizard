@@ -224,7 +224,8 @@ def get_step(pid: str, sid: str):
     jobs = []
     for jid in rec.get("jobs", [])[-5:]:
         try:
-            jobs.append(runner.job_for_step(runner.get_job(jid), sid))  # a plate job: this part's settings
+            j = runner.get_job(jid)
+            jobs.append(runner.job_for_step(j, sid) | {"prefill": runner.prefill(j, sid)})  # a plate job: this part's settings
         except KeyError:
             pass
     out = step.public(ctx)
@@ -296,9 +297,12 @@ def preview(pid: str, sid: str, params: str = "{}"):
 @app.get("/api/jobs/{jid}")
 def job(jid: str):
     try:
-        return runner.get_job(jid)
+        j = runner.get_job(jid)
     except KeyError:
         raise HTTPException(404, "no such job") from None
+    # measurement fields the finished print already fixes, for its step and the parts of a plate
+    sids = [j.get("step")] + list((j.get("part_params") or {}).keys())
+    return j | {"prefill": {sid: runner.prefill(j, sid) for sid in sids if sid}}
 
 
 @app.post("/api/jobs/{jid}/cancel")

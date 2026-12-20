@@ -10,6 +10,7 @@ and a function that turns the results into slicer settings."""
 
 from __future__ import annotations
 
+import re
 import statistics
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -44,9 +45,45 @@ class Field:
     unit: str = ""
     help: str = ""
     mark: str = ""  # the number or letter of this place in the step's pictures
+    prefill: Callable | None = None  # prefill(job, gcode_path or None) -> value the test print already fixes
 
     def public(self) -> dict:
         return {k: getattr(self, k) for k in ("name", "label", "type", "unit", "help", "mark")}
+
+
+def gcode_line_width(path) -> float | None:
+    """The width PrusaSlicer gave the outer wall, from the settings it writes at the end of the G-code."""
+    if path is None:
+        return None
+    with open(path, "rb") as fh:
+        fh.seek(0, 2)
+        fh.seek(max(0, fh.tell() - 400_000))
+        tail = fh.read().decode("utf-8", "replace")
+    cfg = dict(re.findall(r"^; (\w+) = (.*)$", tail, re.M))
+    try:
+        nozzle = float(cfg.get("nozzle_diameter", "0.4").split(",")[0])
+    except ValueError:
+        nozzle = 0.4
+
+    def width(key):
+        v = cfg.get(key, "").strip()
+        if not v or v in ("0", "0%"):
+            return None
+        try:
+            return nozzle * float(v[:-1]) / 100 if v.endswith("%") else float(v)
+        except ValueError:
+            return None
+
+    w = width("external_perimeter_extrusion_width") or width("perimeter_extrusion_width") or width("extrusion_width")
+    return round(w if w else nozzle * 1.125, 3)
+
+
+def _param(name):
+    def f(job, gcode):
+        v = (job.get("params") or {}).get(name)
+        return float(v) if v not in (None, "") else None
+
+    return f
 
 
 def _load_estimates() -> dict:
@@ -603,7 +640,12 @@ STEPS: list[Step] = [
                 for i, n in enumerate(EM_SIDES)
             ],
             Field(
-                "expected", "Expected width", "float", "mm", "the line width the cube was sliced with (0.45 for a 0.4 mm nozzle)"
+                "expected",
+                "Expected width",
+                "float",
+                "mm",
+                "the line width the cube was sliced with: filled in from the test print",
+                prefill=lambda job, gcode: gcode_line_width(gcode),
             ),
         ],
         compute=c_em,
@@ -857,7 +899,9 @@ STEPS: list[Step] = [
         model={"config": {"arm_size": 6.0}, "constants": {"shrinkage_model.WINDOW_SIZE": 3.0}},
         slicer=["--perimeters=2", "--fill-density=15%", "--top-solid-layers=3", "--bottom-solid-layers=3"],
         results=[
-            Field("arm_mm", "Arm length in the model", "float", "mm", "empty: the arm length of the print (80)"),
+            Field(
+                "arm_mm", "Arm length in the model", "float", "mm", "filled in from the test print", prefill=_param("arm_length")
+            ),
             Field("x_mm", "X arm", "float", "mm", "end to end", mark="X"),
             Field("y_mm", "Y arm", "float", "mm", "end to end", mark="Y"),
             Field("z_mm", "Z arm (height)", "float", "mm", "bed to top", mark="Z"),

@@ -102,3 +102,4 @@ table.found td { padding: .2rem .6rem .2rem 0; }
 .agent-tabs { flex-wrap: wrap; }
 pre.cmd { max-height: none; align-items: flex-start; }
 pre.cmd code { white-space: pre-wrap; word-break: break-all; flex: 1; }
+input.prefilled { background: #eef6e8; }
