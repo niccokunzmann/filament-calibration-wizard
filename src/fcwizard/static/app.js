@@ -230,10 +230,18 @@ async function stepPage(pid, sid) {
     ? `<figure><div id="towers">${towersSvg(levels, TWO_TOWERS[sid], results.best)}</div><figcaption>${esc((st.pictures[0] || {}).caption || "")} The levels are those of your test print${lastJob ? "" : " at the settings above"}.</figcaption></figure>`
     : (st.pictures || []).map((p) => `<figure><img src="${esc(p.src)}" alt="" loading="lazy"><figcaption>${esc(p.caption)}</figcaption></figure>`).join("");
   const idx = p.step_list.findIndex((s) => s.id === sid);
-  const next = p.step_list[idx + 1];
+  // Steps already done (e.g. the printer's E-steps, measured with another filament) are skipped by "Next".
+  const ahead = p.step_list.slice(idx + 1);
+  const next = ahead.find((s) => s.status !== "done") || ahead[0];
+  const skipped = next ? ahead.slice(0, ahead.indexOf(next)).filter((s) => s.status === "done") : [];
+  const shared = st.scope === "printer" ? `It belongs to your printer (${esc(p.my_printer?.name || p.printer_profile.name)}), so every filament on it shares it.`
+    : st.scope === "filament" ? "It belongs to the filament, so every printer with it shares it." : "";
   main.innerHTML = `
     <h1>${esc(st.title)}${st.optional ? ' <span class="muted">(optional)</span>' : ""}</h1>
     <p>${esc(st.why)}</p>
+    ${rec.status === "done" ? `<div class="card done-banner"><p><b>✓ Already done</b>${rec.updated ? " on " + esc(String(rec.updated).replace("T", " ").slice(0, 16)) : ""}: ${esc(rec.computed?.summary || "")}</p>
+      <p>${shared} You can skip this step, or measure again below to replace the result.</p>
+      ${next ? `<p class="row"><a class="button" href="#/f/${esc(pid)}/${next.id}">Skip to: ${esc(next.title)}</a></p>` : ""}</div>` : ""}
     <p class="muted">Applies to: <b>${esc(st.scope)}</b>${st.scope === "printer" ? " (shared by every filament on " + esc(p.my_printer?.name || "this printer") + ")" : st.scope === "filament" ? " (shared by every printer with this filament)" : ""}.</p>
     ${st.tunes ? `<div class="card tunes"><h2>What this finds</h2>
       <p class="setting">${esc(st.tunes.setting)}</p>
@@ -261,7 +269,8 @@ async function stepPage(pid, sid) {
       <div id="computed">${computedHtml(rec.computed)}</div></div>`}
     ${sid !== "esteps" ? usbHelper(pid, sid, p, rec) : ""}
     <p class="row"><a class="button secondary" href="#/f/${esc(pid)}">All steps</a>
-      ${next ? `<a class="button" href="#/f/${esc(pid)}/${next.id}">Next: ${esc(next.title)}</a>` : ""}</p>`;
+      ${next ? `<a class="button" href="#/f/${esc(pid)}/${next.id}">Next: ${esc(next.title)}</a>` : ""}</p>
+    ${skipped.length ? `<p class="muted skip-note">Skipping ${skipped.map((s) => `<a href="#/f/${esc(pid)}/${s.id}">${esc(s.title)}</a>`).join(", ")}: already done${skipped.some((s) => s.scope === "printer") ? " for this printer" : ""}.</p>` : ""}`;
   CURRENT_PRINTER = p.printer;
   CURRENT_STEP = sid;
   if (towers) document.querySelectorAll('#res input[name="best"]').forEach((r) => r.addEventListener("change", () => {

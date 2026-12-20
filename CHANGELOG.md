@@ -14,6 +14,8 @@
 - The printer chip says when a printer is found (and whether it needs permission), and an open printer dialog
   shows a printer as soon as it is plugged in.
 - Licenses longer than three lines are folded: the first line, the full text on a click.
+- A step that is already done (e.g. the printer's E-steps, measured with another filament) says so at the top
+  of its page with "Skip to" the next open step; "Next" on the page before skips it and names what it skipped.
 - `make screenshots` takes the app's screenshots for the website and the metainfo again, from the installed
   Flatpak with a demo calibration and the pretend printer.
 - Retraction distance and speed: "What you see" draws the two towers with the levels of your own test print

@@ -109,3 +109,6 @@ table.usage { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 table.usage th, table.usage td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #e6dcd0; }
 button.link { background: none; border: none; color: #8a5a2b; cursor: pointer; padding: 0 0.3rem; font-size: 1.1rem; }
 svg.towers { width: 100%; max-width: 640px; display: block; margin: 0 auto; background: #f4efe7; border-radius: 6px; }
+.done-banner { border-color: #7fae6e; background: #f1f7ec; }
+.done-banner p { margin: 0.4rem 0; }
+.skip-note { margin-top: -0.4rem; }
