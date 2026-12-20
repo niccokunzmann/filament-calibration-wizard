@@ -29,19 +29,12 @@ modules:
   # Generated from uv.lock by tools/gen_flatpak_deps.py (make flatpak-deps)
   - python3-deps.json
 
-  - name: gcode-audit
-    buildsystem: simple
-    build-commands:
-      - pip3 install --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
-    sources:
-      # Until gcode-audit is published: the checkout next to this one.
-      - type: dir
-        path: ../../../gcode-audit
-        skip: [.venv, .git, dist, .pytest_cache, .ruff_cache]
-
+  # One module for the app and gcode-audit: every module is one more stage that flatpak-builder stores in its
+  # cache (about 15 s each here, as /app holds all of PrusaSlicer); the Python steps take about 3 s.
   - name: filament-calibration-wizard
     buildsystem: simple
     build-commands:
+      - pip3 install --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} ./gcode-audit
       - pip3 install --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
       - install -Dm644 packaging/linux/${FLATPAK_ID}.desktop -t ${FLATPAK_DEST}/share/applications
       - install -Dm644 packaging/linux/${FLATPAK_ID}.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
@@ -49,4 +42,10 @@ modules:
     sources:
       - type: dir
         path: ../..
-        skip: [.venv, .git, .flatpak-builder, build-dir, repo, data, dist, .pytest_cache, .ruff_cache, .prompts]
+        # build: intermediate files of make guides/estimates (200 MB), not part of the app
+        skip: [.venv, .git, .flatpak-builder, build-dir, build, repo, data, dist, .pytest_cache, .ruff_cache, .prompts, website]
+      # Until gcode-audit is published: the checkout next to this one.
+      - type: dir
+        path: ../../../gcode-audit
+        dest: gcode-audit
+        skip: [.venv, .git, dist, .pytest_cache, .ruff_cache]

@@ -48,9 +48,9 @@ jobs:
           uv run --no-project --with packaging python -I tools/gen_flatpak_deps.py
           git diff --exit-code packaging/flatpak/python3-deps.json
 
+  # Builds while the tests run (no needs: [test]); only the release and the Pages deploy wait for both.
   flatpak:
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    needs: [test]
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
@@ -91,7 +91,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [flatpak]
+    needs: [test, flatpak]
     runs-on: ubuntu-latest
     permissions: {contents: write}
     steps:
@@ -103,7 +103,7 @@ jobs:
 
   pages:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [flatpak]
+    needs: [test, flatpak]
     runs-on: ubuntu-latest
     permissions: {pages: write, id-token: write}
     environment: {name: github-pages, url: "${{ steps.deploy.outputs.page_url }}"}

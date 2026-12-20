@@ -9,7 +9,7 @@ MANIFEST := packaging/flatpak/$(APP_ID).yml
 BUILDER  ?= flatpak run --user org.flatpak.Builder
 
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
-.PHONY: flatpak-deps flatpak flatpak-bundle flatpak-run flatpak-test flatpak-sign site open
+.PHONY: flatpak-deps flatpak flatpak-build flatpak-install flatpak-bundle flatpak-run flatpak-test flatpak-sign site open dev-open test-all
 .PHONY: guides licenses estimates screenshots
 .PHONY: help setup run test format lint reuse check build clean
 help:
@@ -17,7 +17,8 @@ help:
 	@echo "make run          start the app on http://127.0.0.1:8000 (needs PrusaSlicer for test prints)"
 	@echo "make open         open the installed Flatpak app, with USB printer access (dialout) even before a new login"
 	@echo "make test         unit and API tests (no slicer needed)"
-	@echo "make flatpak      build and install the Flatpak for this user (make flatpak-deps first after dependency changes)"
+	@echo "make flatpak      all tests and the Flatpak build side by side; installs it only when both pass (make flatpak-deps first after dependency changes)"
+	@echo "make dev-open     the installed Flatpak with the Python code from src/ (and $(AUDIT)/src): try a Python change without a build"
 	@echo "make flatpak-bundle  filament-calibration-wizard.flatpak (single-file installer)"
 	@echo "make site         the GitHub Pages site (Flatpak repository + install page) in site/"
 	@echo "make flatpak-sign sign repo/ with the key shared with child-time-keeper (GPG_PRIVATE_KEY=...)"
@@ -37,6 +38,8 @@ run:
 	FCW_DATA=data $(PY) -m fcwizard.app
 test:
 	$(PY) -m pytest -q tests/test_steps.py tests/test_api.py
+test-all:
+	$(PY) -m pytest -q tests/
 format:
 	$(RUFF) check -q --select I --fix .
 	$(RUFF) format -q .
@@ -67,10 +70,17 @@ flatpak-deps:
 	uv lock
 	uv run --no-project --with packaging python -I tools/gen_flatpak_deps.py
 
+# The build (about 2 min, mostly ostree storing PrusaSlicer's and the Python packages' files) and the tests (about
+# 1 min) run side by side; the app is installed only when both succeeded.
 flatpak:
+	$(MAKE) -j2 test-all flatpak-build
+	$(MAKE) flatpak-install
+flatpak-build:
 	flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-	$(BUILDER) --user --install-deps-from=flathub --force-clean --default-branch=stable \
-		--repo=repo --install build-dir $(MANIFEST)
+	$(BUILDER) --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse --default-branch=stable \
+		--repo=repo build-dir $(MANIFEST)
+flatpak-install:
+	flatpak --user install -y --noninteractive --reinstall $(CURDIR)/repo $(APP_ID)
 
 flatpak-bundle:
 	flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
@@ -88,6 +98,20 @@ open:
 		sudo -E -u "$$(id -un)" flatpak run $(APP_ID); \
 	else \
 		sg dialout -c "flatpak run $(APP_ID)"; \
+	fi
+
+# Python-only changes without a build: the installed Flatpak (its Python packages, PrusaSlicer) runs the code
+# from src/ and $(AUDIT)/src (read-only). A restart from the app keeps it. A full build is still needed for
+# new dependencies and for the installed app itself.
+DEV_RUN = flatpak run --filesystem=$(CURDIR)/src:ro --filesystem=$(abspath $(AUDIT))/src:ro \
+	--env=PYTHONPATH=$(CURDIR)/src:$(abspath $(AUDIT))/src --env=FCW_DEV=1 $(APP_ID)
+dev-open:
+	@if id -nG | grep -qw dialout || ! getent group dialout | grep -qw "$$(id -un)"; then \
+		$(DEV_RUN); \
+	elif sudo -n true 2>/dev/null; then \
+		sudo -E -u "$$(id -un)" $(DEV_RUN); \
+	else \
+		sg dialout -c "$(DEV_RUN)"; \
 	fi
 
 flatpak-test:
