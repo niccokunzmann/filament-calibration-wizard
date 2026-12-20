@@ -131,3 +131,9 @@ table.slicer-files ul { margin: .2rem 0; padding-left: 1.1rem; }
 table.slicer-files .button { white-space: nowrap; }
 table.slicer-files td .row { margin: 0; align-items: center; }
 .small { font-size: .88em; }
+
+/* page tabs: the sections of a page with many of them, below its title */
+.page-tabs { margin: 1rem 0 .75rem; flex-wrap: wrap; }
+.tabpanel[hidden] { display: none; }
+.tabs a.tab { padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; color: var(--fg); background: var(--card); }
+.tabs a.tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }

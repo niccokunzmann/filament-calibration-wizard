@@ -24,6 +24,24 @@ function setCrumbs(parts) {
 function fail(e) { main.innerHTML = `<div class="card bad">${esc(e.message || e)}</div>`; }
 
 // ------------------------------------------------------------------ home: filaments
+// Tabs for a page with many sections: below the title and its description; the chosen tab is remembered per page.
+function tabbed(key, tabs, first) {
+  tabs = tabs.filter(Boolean);
+  const saved = localStorage.getItem("tab:" + key);
+  const on = tabs.some((t) => t[0] === saved) ? saved : first || tabs[0][0];
+  return `<div class="tabs page-tabs" data-tabs="${esc(key)}" role="tablist">${tabs.map(([id, label]) =>
+      `<button type="button" role="tab" class="tab${id === on ? " on" : ""}" data-tab="${esc(id)}">${label}</button>`).join("")}</div>`
+    + tabs.map(([id, , html]) => `<section class="tabpanel" data-panel="${esc(id)}"${id === on ? "" : " hidden"}>${html}</section>`).join("");
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-tabs] > [data-tab]");
+  if (!b) return;
+  const bar = b.parentElement;
+  bar.querySelectorAll(":scope > [data-tab]").forEach((x) => x.classList.toggle("on", x === b));
+  bar.parentElement.querySelectorAll(":scope > .tabpanel").forEach((p) => { p.hidden = p.dataset.panel !== b.dataset.tab; });
+  localStorage.setItem("tab:" + bar.dataset.tabs, b.dataset.tab);
+});
+
 // the slicer files for one calibration (filament on a printer): a table per program, and a way to start it
 const SLICERS = [["cura", "Cura"], ["prusaslicer", "PrusaSlicer"], ["orcaslicer", "OrcaSlicer"]];
 let PROFILE_MENU = 0;
@@ -135,7 +153,11 @@ async function home() {
     <b>filament</b> (its diameter, the same on every printer), and the <b>filament on this printer</b> (temperature,
     flow, retraction and the rest). A new filament on a calibrated printer skips the printer steps, and
     starts from what similar calibrations found.</p>
-    <div class="card"><h2>New calibration</h2>
+    ${tabbed("home", [
+      projects.length && ["calibrations", "Your calibrations", `<div class="grid">${projects.map((p) => `<a class="card" href="#/f/${esc(p.id)}" style="text-decoration:none;color:inherit">
+      <b>${esc(p.name)}</b><br><span class="muted">${esc(p.type)} ${esc(p.color || "")} on ${esc(p.printer_name || p.printer)}</span><br>
+      <span class="badge ${p.done ? "started" : ""}">${p.done} steps done</span></a>`).join("")}</div>`],
+      ["new", "New calibration", `<div class="card">
       <form id="new" class="grid">
         <div><label>Printer</label><select name="printer_id" id="printer_id">
           ${mine.map((p) => opt(p.id, p.name + (p.name !== p.model_name ? " (" + p.model_name + ")" : ""))).join("")}
@@ -152,18 +174,14 @@ async function home() {
         <div class="newfil"><label>Colour</label><input name="color"></div>
         <div class="newfil"><label>Link (shop, data sheet)</label><input name="link" type="url"></div>
         <div><label>&nbsp;</label><button>Start</button></div>
-      </form></div>
-    <h2>Your calibrations</h2>
-    ${projects.length ? "" : '<p class="muted">None yet.</p>'}
-    <div class="grid">${projects.map((p) => `<a class="card" href="#/f/${esc(p.id)}" style="text-decoration:none;color:inherit">
-      <b>${esc(p.name)}</b><br><span class="muted">${esc(p.type)} ${esc(p.color || "")} on ${esc(p.printer_name || p.printer)}</span><br>
-      <span class="badge ${p.done ? "started" : ""}">${p.done} steps done</span></a>`).join("")}</div>
-    ${projects.length ? `<h2>Slicer files</h2>${profileMenu(projects, projects[0].id)}` : ""}
-    ${mine.length ? `<h2>Your printers</h2><table class="plain">${mine.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.model_name)}</span></td>
-      <td>${esc(settingsText(p.settings)) || '<span class="muted">nothing found yet</span>'}</td><td class="muted">${p.calibrations.length} filament(s)</td></tr>`).join("")}</table>` : ""}
-    ${fils.length ? `<h2>Your filaments</h2><table class="plain">${fils.map((f) => `<tr><td><b>${esc(f.name)}</b><br><span class="muted">${esc(f.type)} ${esc(f.color || "")}</span></td>
+      </form></div>`],
+      projects.length && ["slicer", "Slicer files", profileMenu(projects, projects[0].id)],
+      mine.length && ["printers", "Your printers", `<table class="plain">${mine.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.model_name)}</span></td>
+      <td>${esc(settingsText(p.settings)) || '<span class="muted">nothing found yet</span>'}</td><td class="muted">${p.calibrations.length} filament(s)</td></tr>`).join("")}</table>`],
+      fils.length && ["filaments", "Your filaments", `<table class="plain">${fils.map((f) => `<tr><td><b>${esc(f.name)}</b><br><span class="muted">${esc(f.type)} ${esc(f.color || "")}</span></td>
       <td>${esc(settingsText(f.settings)) || '<span class="muted">nothing found yet</span>'}</td>
-      <td class="muted">on ${f.calibrations.map((c) => `<a href="#/f/${esc(c.id)}">${esc(c.printer_name || "?")}</a>`).join(", ")}</td></tr>`).join("")}</table>` : ""}`;
+      <td class="muted">on ${f.calibrations.map((c) => `<a href="#/f/${esc(c.id)}">${esc(c.printer_name || "?")}</a>`).join(", ")}</td></tr>`).join("")}</table>`],
+    ], projects.length ? "calibrations" : "new")}`;
   const form = document.getElementById("new");
   const sync = () => {
     const newPrinter = !form.printer_id.value, newFil = !form.filament_id.value;
@@ -257,14 +275,15 @@ async function project(pid) {
       const g = sum(guide.filter((s) => !s.optional)), x = sum(extra);
       return `<p class="muted">Test prints at the suggested settings: about <b>${esc(estText(g))}</b> for the steps${x.minutes ? `, ${esc(estText(x))} more for the extra tests` : ""}.</p>`;
     })()}
-    <h2>Steps</h2>${table(guide, (i) => i + 1)}
-    <h2>More tests</h2>${table(extra, () => "+")}
+    ${tabbed("project", [
+      ["steps", "Steps", `${table(guide, (i) => i + 1)}
     ${Object.keys(p.start_sources || {}).length ? `<p class="muted">Suggested starting values come from ${esc([...new Set(Object.values(p.start_sources))].join("; "))}.</p>` : ""}
-    <p class="muted">"printer" steps are shared by every filament on this printer, "filament" steps by every printer with this filament.</p>
-    <h2>Settings found so far</h2>
-    ${settings.length ? `<table class="found">${settings.map(([k, v]) => `<tr><td><a href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">${esc(k.replaceAll("_", " "))}</a></td><td><b>${esc(v)}</b></td><td><a class="muted" href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">How to set it in Cura and others →</a></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}
-    <h2>Filament used</h2><div id="usage"><p class="muted">…</p></div>
-    <h2>Slicer files</h2>${profileMenu(null, pid)}
+    <p class="muted">"printer" steps are shared by every filament on this printer, "filament" steps by every printer with this filament.</p>`],
+      ["more", "More tests", table(extra, () => "+")],
+      ["found", `Settings found${settings.length ? " (" + settings.length + ")" : ""}`, `${settings.length ? `<table class="found">${settings.map(([k, v]) => `<tr><td><a href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">${esc(k.replaceAll("_", " "))}</a></td><td><b>${esc(v)}</b></td><td><a class="muted" href="#/f/${esc(pid)}/set/${esc(settingPage(k))}">How to set it in Cura and others →</a></td></tr>`).join("")}</table>` : '<p class="muted">Nothing yet.</p>'}`],
+      ["usage", "Filament used", '<div id="usage"><p class="muted">…</p></div>'],
+      ["slicer", "Slicer files", profileMenu(null, pid)],
+    ])}
     <p class="row"><a class="button secondary" href="/api/projects/${esc(pid)}/export.yaml">Download all results (YAML)</a>
       <button class="secondary" id="del">Delete this filament</button></p>
     <div class="card muted">${esc(p.printer_profile.notes || "")}</div>`;
@@ -927,14 +946,16 @@ async function about(tab) {
       const first = lines.find((l) => /[A-Za-z]/.test(l)) || lines.find((l) => l.trim()) || "";
       return `<details class="fold"><summary>${esc(first.length > 80 ? first.slice(0, 80) + "…" : first)}</summary><pre>${esc(t)}</pre></details>`;
     };
-    body = `<div class="card"><h2>Designs and guides</h2><ul class="credit-list">${CR.map((c) => `<li>${creditLine(c)}</li>`).join("")}</ul>
-      <p class="muted">The test prints are this app's own designs or made with filament-calibrator; where they follow someone's design, it is named here and on the step's page.</p></div>
-      <div class="card"><h2>This app</h2><table class="lic"><tr><th>License</th><th>Copyright</th><th>Files</th></tr>
+    body = tabbed("licenses", [
+      ["designs", "Designs and guides", `<div class="card"><ul class="credit-list">${CR.map((c) => `<li>${creditLine(c)}</li>`).join("")}</ul>
+      <p class="muted">The test prints are this app's own designs or made with filament-calibrator; where they follow someone's design, it is named here and on the step's page.</p></div>`],
+      ["app", "This app", `<div class="card"><table class="lic"><tr><th>License</th><th>Copyright</th><th>Files</th></tr>
         ${L.app.map((g) => `<tr><td><a href="https://spdx.org/licenses/${esc(g.license.split(" ")[0])}.html">${fold(g.license)}</a></td><td>${fold(g.copyright)}</td><td>${g.files}: ${esc(g.where.join(", "))}</td></tr>`).join("")}</table>
-      <p class="muted">From the <a href="https://reuse.software/">REUSE</a> information of the <a href="${REPO}">source code</a>; the license texts are in its LICENSES folder.</p></div>
-      <div class="card"><h2>Python packages</h2><table class="lic"><tr><th>Package</th><th>Version</th><th>License</th></tr>
-        ${L.packages.map((p) => `<tr><td><a href="${esc(p.url)}">${esc(p.name)}</a></td><td>${esc(p.version)}</td><td>${fold(p.license)}</td></tr>`).join("")}</table></div>
-      <div class="card"><h2>Also in the desktop app</h2><ul>${L.bundled.map((b) => `<li><a href="${esc(b.url)}">${esc(b.name)}</a> (${fold(b.license)}): ${fold(b.note)}</li>`).join("")}</ul></div>`;
+      <p class="muted">From the <a href="https://reuse.software/">REUSE</a> information of the <a href="${REPO}">source code</a>; the license texts are in its LICENSES folder.</p></div>`],
+      ["packages", "Python packages", `<div class="card"><table class="lic"><tr><th>Package</th><th>Version</th><th>License</th></tr>
+        ${L.packages.map((p) => `<tr><td><a href="${esc(p.url)}">${esc(p.name)}</a></td><td>${esc(p.version)}</td><td>${fold(p.license)}</td></tr>`).join("")}</table></div>`],
+      ["bundled", "Also in the desktop app", `<div class="card"><ul>${L.bundled.map((b) => `<li><a href="${esc(b.url)}">${esc(b.name)}</a> (${fold(b.license)}): ${fold(b.note)}</li>`).join("")}</ul></div>`],
+    ]);
   }
   document.getElementById("main").innerHTML = head + body;
   document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {

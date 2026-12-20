@@ -48,6 +48,7 @@
 - OrcaSlicer: printer, process and filament files (checked by slicing with OrcaSlicer 2.5.4); the bed temperature is set for every plate type.
 - PrusaSlicer: G-code in the printer file is written as PrusaSlicer writes it (no quotes); "Open PrusaSlicer" loads plain copies, which --load reads (the bundles in Downloads are for importing).
 - Restart: a newer installed version starts instead of the old one.
+- Pages with many sections show them as tabs below the title (start page, a calibration's page, About › Licenses); the tab you chose is remembered. A test's page stays one page to go through.
 - Every test page shows "Print it" with the SD card and USB tabs; without a current G-code they offer "Generate the G-code" instead of hiding.
 - AI agents can close or restart the app (MCP close_app, restart_app), never while a USB print runs or is paused; a restart opens the page that was open and keeps USB access.
 - `make open`: the installed app with USB access (dialout) even before a new login.
