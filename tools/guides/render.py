@@ -455,8 +455,28 @@ def tower(step, spec, best, base, bad=(), strings=None, ring_pad=None):
 
 
 def temperature_strings(vs, lo, hi, band):
-    """Too hot: strings from the block to the pin on the two hottest (bottom) levels."""
-    retraction_strings(2)(vs, lo, hi, band)
+    """Too hot: strings across the gap from the block to the pin on the two hottest (bottom) levels."""
+    up = [v for v in vs if v.z > lo.z + 2.0]
+    xs = sorted({round(v.x, 2) for v in up})
+    gaps = [(xs[i + 1] - xs[i], xs[i], xs[i + 1]) for i in range(len(xs) - 1)]
+    _, x_a, x_b = max(gaps)  # the empty space between the two parts
+    left = [v for v in up if v.x <= x_a]
+    right = [v for v in up if v.x >= x_b]
+    pin = (
+        left if (max(v.y for v in left) - min(v.y for v in left)) < (max(v.y for v in right) - min(v.y for v in right)) else right
+    )
+    yc = (max(v.y for v in pin) + min(v.y for v in pin)) / 2
+    for i in range(2):
+        z, h, a, b = band(i)
+        for k in range(3):
+            sag = 1.2 + 0.8 * k
+            zz = z + h * (0.3 - 0.25 * k)
+            tube(
+                "s%d%d" % (i, k),
+                [(x_a, yc + 0.6 * (k - 1), zz), ((x_a + x_b) / 2, yc + 0.6 * (k - 1), zz - sag), (x_b, yc + 0.6 * (k - 1), zz)],
+                0.15,
+                PRINT,
+            )
 
 
 def retraction_strings(best):
