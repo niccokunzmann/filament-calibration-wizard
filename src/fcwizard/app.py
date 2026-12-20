@@ -661,8 +661,9 @@ def slicer_files_list(pid: str, slicer: str):
     parts = [{k: v for k, v in p.items() if k != "content"} for p in _slicer_parts(pid, slicer)]
     info = _launch_info(slicer)
     from . import launch
+    from .store import data_dir
 
-    files = {p["kind"]: str(downloads_dir() / p["file"]) for p in parts}
+    files = {p["kind"]: str(data_dir() / "slicer-launch" / slicer / p["file"]) for p in parts}
     info["argv"] = launch.argv(info["command"], slicer, files) if info["command"] else []
     info["display"] = launch.shlex.join(info["argv"])
     return {"slicer": slicer, "files": parts, "launch": info}
@@ -690,6 +691,21 @@ def _save_parts(pid: str, slicer: str) -> dict[str, str]:
     return saved
 
 
+def _launch_copies(pid: str, slicer: str) -> dict[str, str]:
+    """The files the program is started with: PrusaSlicer's --load reads plain configs, not the bundles in
+    Downloads (those are for importing), so plain copies go into the app's data folder."""
+    from . import slicer_files
+    from .store import data_dir
+
+    out_dir = data_dir() / "slicer-launch" / slicer
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for p in _slicer_parts(pid, slicer):
+        (out_dir / p["file"]).write_bytes(slicer_files.plain_config(p))
+        paths[p["kind"]] = str(out_dir / p["file"])
+    return paths
+
+
 @app.post("/api/projects/{pid}/slicer-files/{slicer}/save")
 def slicer_files_save(pid: str, slicer: str):
     """Save all files for this program into Downloads."""
@@ -705,7 +721,7 @@ def slicer_open(pid: str, slicer: str):
     if not info["command"]:
         raise HTTPException(409, "%s was not found on this computer: set its command in Settings" % info["program"])
     saved = _save_parts(pid, slicer)
-    argv = launch.argv(info["command"], slicer, saved)
+    argv = launch.argv(info["command"], slicer, _launch_copies(pid, slicer))
     try:
         ran = launch.start(argv)
     except OSError as e:

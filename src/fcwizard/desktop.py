@@ -110,6 +110,16 @@ def already_open() -> bool:
         probe.register(None)
     except Exception:  # no session bus: cannot tell, start normally
         return False
+    if probe.get_is_remote() and os.environ.get("FCW_REPLACING"):
+        # started by a restart of the old version: wait until that one has closed
+        import time
+
+        for _ in range(40):
+            time.sleep(0.25)
+            probe = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+            probe.register(None)
+            if not probe.get_is_remote():
+                break
     if probe.get_is_remote():
         probe.activate()  # bring the open window to the front
         return True
@@ -239,11 +249,10 @@ def run_window(url: str) -> int:
 
         webapp.UI_QUIT = quit_app  # agents (MCP) may close or restart the app (app.py refuses during a USB print)
         start = url
-        if os.environ.pop("FCW_OPEN_LAST", ""):  # after a restart: the page that was open
-            try:
-                start = url.rstrip("/") + "/" + webapp.ui_last()["route"]
-            except Exception:  # noqa: BLE001 - the start page then
-                pass
+        try:  # the page that was open last time (also after a restart)
+            start = url.rstrip("/") + "/" + webapp.ui_last()["route"]
+        except Exception:  # noqa: BLE001 - the start page then
+            pass
         view.load_uri(start)
         win.present()
 
@@ -276,14 +285,70 @@ def main() -> int:
     return rc
 
 
+def _commit_running() -> str:
+    try:
+        for line in open("/.flatpak-info"):
+            if line.startswith("app-commit="):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _commit_installed() -> str:
+    import subprocess
+
+    try:
+        r = subprocess.run(
+            ["flatpak-spawn", "--host", "flatpak", "info", "--show-commit", APP_ID], capture_output=True, text=True, timeout=20
+        )
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def _host_start_argv() -> list[str]:
+    """How the computer starts the app: with the dialout group (USB) also when the person was added to it after
+    logging in (sg, like make open)."""
+    import subprocess
+
+    run = ["flatpak", "run", "--env=FCW_REPLACING=1", APP_ID]
+    try:
+        groups = subprocess.run(
+            ["flatpak-spawn", "--host", "id", "-nG"], capture_output=True, text=True, timeout=10
+        ).stdout.split()
+        member = subprocess.run(
+            ["flatpak-spawn", "--host", "getent", "group", "dialout"], capture_output=True, text=True, timeout=10
+        ).stdout
+        user = subprocess.run(["flatpak-spawn", "--host", "id", "-un"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return run
+    if "dialout" not in groups and user and user in member.strip().split(":")[-1].split(","):
+        return ["sg", "dialout", "-c", " ".join(run)]
+    return run
+
+
 def restart() -> None:
-    """Start the app again in this process (keeps its groups, e.g. dialout for USB), on the page that was open."""
+    """Start the app again on the page that was open. A newer installed version starts as a new Flatpak instance
+    (a restart inside this sandbox would run the old files again); the same version restarts in this process
+    (keeps its groups, e.g. dialout for USB)."""
     from . import app as webapp
 
     if webapp.USB.p is not None:
         webapp.USB.p.close()
-    os.environ["FCW_OPEN_LAST"] = "1"
     sys.stdout.flush()
+    running, installed = _commit_running(), _commit_installed()
+    if running and installed and running != installed:
+        import subprocess
+
+        subprocess.Popen(
+            ["flatpak-spawn", "--host", *_host_start_argv()],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        os._exit(0)
     exe = sys.argv[0]
     if os.path.isfile(exe) and os.access(exe, os.X_OK):
         os.execv(exe, [exe] + [x for x in sys.argv[1:]])

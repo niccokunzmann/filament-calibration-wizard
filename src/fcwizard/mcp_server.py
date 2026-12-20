@@ -473,7 +473,7 @@ def t_close(api, a):
 
 @tool(
     "restart_app",
-    "Restart the app (for example after a new version was installed): it opens again on the page that was open,"
+    "Restart the app (for example after a new version was installed: then the new version starts): it opens again on the page that was open,"
     " with the same access to the printer's USB port; a USB connection must be made again (printer_connect, after"
     " asking). Refused while a USB print runs or is paused. This connection to the app ends: call a tool again after"
     " a few seconds.",

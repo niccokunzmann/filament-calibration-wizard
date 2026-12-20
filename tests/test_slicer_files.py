@@ -34,7 +34,7 @@ def parts(program):
 def test_each_program_gets_its_own_files():
     assert list(parts("cura")) == ["printer", "material", "print"]
     assert list(parts("prusaslicer")) == ["printer", "print", "filament"]
-    assert list(parts("orcaslicer")) == ["filament"]
+    assert list(parts("orcaslicer")) == ["printer", "process", "filament"]
     for prog in ("cura", "prusaslicer", "orcaslicer"):
         for p in parts(prog).values():
             assert p["label"] and p["import"] and p["contents"] and p["file"]
@@ -50,7 +50,9 @@ def test_prusaslicer_files_are_config_bundles():
     pr.read_string(parts("prusaslicer")["printer"]["content"].decode())
     s = pr[pr.sections()[0]]
     assert s["bed_shape"] == "0x0,245x0,245x245,0x245" and s["gcode_flavor"] == "marlin2"
-    assert s["start_gcode"].startswith('"') and "[first_layer_temperature]" in s["start_gcode"]
+    assert not s["start_gcode"].startswith('"') and "\\n" in s["start_gcode"] and "[first_layer_temperature]" in s["start_gcode"]
+    plain = slicer_files.plain_config(parts("prusaslicer")["printer"]).decode()
+    assert "[printer:" not in plain and "bed_shape = 0x0,245x0" in plain  # what prusa-slicer --load reads
     fil = parts("prusaslicer")["filament"]
     assert ["temperature", "190 °C"] in fil["differs"] and parts("prusaslicer")["printer"]["differs"] == []
 
@@ -123,7 +125,25 @@ def test_files_api_open_and_settings(client, monkeypatch):
     assert d["launch"]["found"] and d["launch"]["configured"] and d["launch"]["argv"][0] == "fake-prusa"
     r = c.post("/api/projects/%s/slicer-files/prusaslicer/open" % p["id"]).json()
     assert started and started[0][0] == "fake-prusa" and started[0].count("--load") == 3
+    loaded = [a for a in started[0] if a.endswith(".ini")]
+    assert all("slicer-launch" in a and b"[printer:" not in open(a, "rb").read() for a in loaded)
     for path in r["saved"].values():
         assert os.path.exists(path)
     f = c.get("/api/projects/%s/slicer-files/cura/material" % p["id"])
     assert f.status_code == 200 and f.content.startswith(b"<?xml")
+
+
+def test_orcaslicer_presets():
+    import json
+
+    o = parts("orcaslicer")
+    m = json.loads(o["printer"]["content"])
+    assert m["type"] == "machine" and m["printable_area"] == ["0x0", "245x0", "245x245", "0x245"]
+    assert "[nozzle_temperature_initial_layer]" in m["machine_start_gcode"] and m["nozzle_diameter"] == ["0.4"]
+    pr = json.loads(o["process"]["content"])
+    assert pr["type"] == "process" and pr["layer_height"] == "0.2" and pr["sparse_infill_density"] == "15%"
+    f = json.loads(o["filament"]["content"])
+    assert f["type"] == "filament" and f["nozzle_temperature"] == ["190"]
+    assert f["cool_plate_temp"] == f["hot_plate_temp_initial_layer"] == ["60"]  # the bed on every plate type
+    for p in o.values():
+        assert json.loads(p["content"])["from"] == "User"

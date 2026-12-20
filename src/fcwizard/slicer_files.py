@@ -20,7 +20,7 @@ from . import steps as S
 PARTS = {
     "cura": ["printer", "material", "print"],
     "prusaslicer": ["printer", "print", "filament"],
-    "orcaslicer": ["filament"],
+    "orcaslicer": ["printer", "process", "filament"],
 }
 LABEL = {
     ("cura", "printer"): "Cura printer settings",
@@ -29,6 +29,8 @@ LABEL = {
     ("prusaslicer", "printer"): "PrusaSlicer printer",
     ("prusaslicer", "print"): "PrusaSlicer print settings",
     ("prusaslicer", "filament"): "PrusaSlicer filament",
+    ("orcaslicer", "printer"): "OrcaSlicer printer",
+    ("orcaslicer", "process"): "OrcaSlicer process settings",
     ("orcaslicer", "filament"): "OrcaSlicer filament",
 }
 IMPORT = {
@@ -44,7 +46,29 @@ IMPORT = {
     " Print settings list.",
     ("prusaslicer", "filament"): "PrusaSlicer: File > Import > Import Config Bundle..., choose this file, then pick the"
     " filament in the Filament list.",
-    ("orcaslicer", "filament"): profiles.SLICERS["orcaslicer"]["import"],
+    ("orcaslicer", "printer"): "OrcaSlicer: File > Import > Import Configs..., choose this file; then pick the printer"
+    " in the printer list (it is under the user presets).",
+    ("orcaslicer", "process"): "OrcaSlicer: File > Import > Import Configs..., choose this file; then pick it in the"
+    " process list (user presets).",
+    ("orcaslicer", "filament"): "OrcaSlicer: File > Import > Import Configs..., choose this file; then pick the filament"
+    " in the filament list (user presets).",
+}
+# OrcaSlicer: a plain 0.2 mm process; the calibrated values that belong to a process, not a filament
+ORCA_PROCESS_BASE = {
+    "layer_height": "0.2",
+    "initial_layer_print_height": "0.2",
+    "wall_loops": "2",
+    "top_shell_layers": "4",
+    "bottom_shell_layers": "3",
+    "sparse_infill_density": "15%",
+    "enable_support": "0",
+}
+ORCA_PROCESS_KEYS = {
+    "xy_hole_compensation",
+    "xy_contour_compensation",
+    "support_threshold_angle",
+    "bridge_flow",
+    "bridge_speed",
 }
 # PrusaSlicer: what a print profile of this app sets besides calibrated values (a plain 0.2 mm profile)
 PRUSA_PRINT_BASE = {
@@ -255,11 +279,25 @@ def cura(project, settings, printer) -> list[dict]:
     return parts
 
 
+def prusa_escape(text: str) -> str:
+    """A text value as PrusaSlicer writes it in an .ini: one line, backslash and new lines escaped, no quotes."""
+    return str(text).replace("\\", "\\\\").replace("\n", "\\n")
+
+
+def plain_config(part: dict) -> bytes:
+    """A PrusaSlicer file without its bundle section: what prusa-slicer --load reads (bundles are for
+    File > Import > Import Config Bundle). Other programs' files stay as they are."""
+    if part["slicer"] != "prusaslicer":
+        return part["content"]
+    lines = part["content"].decode().splitlines()
+    return ("\n".join(line for line in lines if not line.startswith("[")) + "\n").encode()
+
+
 def _ini(section: str, vals: list) -> bytes:
     lines = ["# Made by Filament Calibration", "[%s]" % section]
     for k, v in vals:
         if k.endswith("_gcode"):
-            v = json.dumps(v)  # PrusaSlicer keeps G-code quoted with \n
+            v = prusa_escape(v)
         lines.append("%s = %s" % (k, v))
     return ("\n".join(lines) + "\n").encode()
 
@@ -327,22 +365,92 @@ def prusaslicer(project, settings, printer) -> list[dict]:
     return parts
 
 
+def _orca_json(kind: str, name: str, values: dict) -> bytes:
+    head = {"type": kind, "name": name, "from": "User", "inherits": "", "instantiation": "true"}
+    return (json.dumps({**head, **values}, indent=4, ensure_ascii=False) + "\n").encode()
+
+
 def orcaslicer(project, settings, printer) -> list[dict]:
     cal = _calibrated(settings, printer, "orcaslicer")
+    title = _title(project, printer)
+    base = _base(project, printer)
+    sug = printer.suggest or {}
+    pname = "%s (Filament Calibration)" % printer.name
+    start = printer.start_gcode.replace("{bed_temp}", "[bed_temperature_initial_layer_single]").replace(
+        "{hotend_temp}", "[nozzle_temperature_initial_layer]"
+    )
+    shown = [
+        ("printable_area", "0x0,%gx0,%gx%g,0x%g" % (printer.bed_x, printer.bed_x, printer.bed_y, printer.bed_y)),
+        ("printable_height", "%g" % printer.max_z),
+        ("nozzle_diameter", "%g" % printer.nozzle),
+        ("gcode_flavor", printer.gcode_flavor),
+        ("retraction_length", "%g" % float(sug.get("retraction_length", 0.8))),
+        ("retraction_speed", "%g" % float(sug.get("retraction_speed", 35))),
+        ("machine_start_gcode", start),
+        ("machine_end_gcode", printer.end_gcode),
+    ]
+    values = {
+        "printer_settings_id": pname,
+        "printer_technology": "FFF",
+        "printable_area": shown[0][1].split(","),
+        "printable_height": shown[1][1],
+        "nozzle_diameter": [shown[2][1]],
+        "gcode_flavor": printer.gcode_flavor,
+        "retraction_length": [shown[4][1]],
+        "retraction_speed": [shown[5][1]],
+        "deretraction_speed": [shown[5][1]],
+        "machine_start_gcode": start,
+        "machine_end_gcode": printer.end_gcode,
+    }
+    # extrusion as the start G-code sets it (OrcaSlicer's default is relative, which needs a reset per layer)
+    relative = "M83" in start and "M82" not in start.split("M83")[-1]
+    values["use_relative_e_distances"] = "1" if relative else "0"
+    if relative:
+        values["layer_change_gcode"] = "G92 E0"
+    shown.append(("use_relative_e_distances", values["use_relative_e_distances"]))
+    parts = [
+        _part(
+            "orcaslicer",
+            "printer",
+            "%s-orcaslicer-printer.json" % re.sub(r"[^a-z0-9]+", "-", printer.name.lower()),
+            _orca_json("machine", pname, values),
+            [(k, v if not k.endswith("_gcode") else "%d lines" % len(v.splitlines())) for k, v in shown],
+            [],
+            "The printer's bed, height, nozzle and start and end G-code as this app prints its tests; the"
+            " calibrated retraction is in the filament (it overrides these).",
+        )
+    ]
+    pr_vals = dict(ORCA_PROCESS_BASE)
+    changed = []
+    for k, v in cal.items():
+        if k in ORCA_PROCESS_KEYS and _num(v) is not None:
+            pr_vals[k] = _num(v)
+            changed.append((k, v))
+    parts.append(
+        _part(
+            "orcaslicer",
+            "process",
+            "%s-orcaslicer-process.json" % base,
+            _orca_json("process", "0.20mm %s" % title, {"print_settings_id": "0.20mm %s" % title, **pr_vals}),
+            list(pr_vals.items()),
+            changed,
+            "A plain 0.2 mm process; other settings keep OrcaSlicer's defaults.",
+        )
+    )
     name, content, info = profiles.build(project, settings, printer, "orcaslicer")
-    return [
+    by_hand = [s for s in info["set_by_hand"] if s["name"] not in ORCA_PROCESS_KEYS]
+    parts.append(
         _part(
             "orcaslicer",
             "filament",
             name.replace("-orcaslicer.json", "-orcaslicer-filament.json"),
             content,
             list(info["values"].items()),
-            list(cal.items()),
-            ("Set by hand: " + "; ".join("%s = %s" % (s["name"], s["value"]) for s in info["set_by_hand"]))
-            if info["set_by_hand"]
-            else "",
+            [(k, v) for k, v in cal.items() if k not in ORCA_PROCESS_KEYS],
+            ("Set by hand: " + "; ".join("%s = %s" % (s["name"], s["value"]) for s in by_hand)) if by_hand else "",
         )
-    ]
+    )
+    return parts
 
 
 def parts(project, settings, printer, program) -> list[dict]:

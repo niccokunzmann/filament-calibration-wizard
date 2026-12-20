@@ -45,6 +45,9 @@
 - Slicer files: Cura printer settings, custom material and print settings; PrusaSlicer printer, print settings and filament; OrcaSlicer filament. A table per program: download, whether it differs from a new profile (the calibrated values), how to import it, what is in it, and a button to open the program with these settings.
 - Settings page: the command that starts each slicer (found on the computer or set by you; AI agents cannot change it). The Flatpak may start programs on the computer for this (flatpak-spawn --host).
 - MCP: slicer_files (the files, what they contain, save them), open_in_slicer.
+- OrcaSlicer: printer, process and filament files (checked by slicing with OrcaSlicer 2.5.4); the bed temperature is set for every plate type.
+- PrusaSlicer: G-code in the printer file is written as PrusaSlicer writes it (no quotes); "Open PrusaSlicer" loads plain copies, which --load reads (the bundles in Downloads are for importing).
+- Restart: a newer installed version starts instead of the old one.
 - Every test page shows "Print it" with the SD card and USB tabs; without a current G-code they offer "Generate the G-code" instead of hiding.
 - AI agents can close or restart the app (MCP close_app, restart_app), never while a USB print runs or is paused; a restart opens the page that was open and keeps USB access.
 - `make open`: the installed app with USB access (dialout) even before a new login.

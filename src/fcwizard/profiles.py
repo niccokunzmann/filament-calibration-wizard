@@ -162,11 +162,11 @@ def build(project: dict, settings: dict, printer, program: str) -> tuple[str, by
             "filament_settings_id": [title],
             "filament_type": [ftype],
             "nozzle_temperature_initial_layer": ["%g" % (float(vals["nozzle_temperature"]) + 5)],
-            "hot_plate_temp": [str(bed)],
-            "hot_plate_temp_initial_layer": [str(bed)],
-            "textured_plate_temp": [str(bed)],
-            "textured_plate_temp_initial_layer": [str(bed)],
         }
+        # the bed temperature for every plate type (OrcaSlicer uses the one of the plate chosen, Cool Plate at first)
+        for plate in ("cool_plate", "eng_plate", "hot_plate", "textured_plate", "supertack_plate", "textured_cool_plate"):
+            doc[plate + "_temp"] = [str(bed)]
+            doc[plate + "_temp_initial_layer"] = [str(bed)]
         for k, v in vals.items():
             doc[k] = [v]
         if "pressure_advance" in vals:
