@@ -146,7 +146,9 @@ def test_peg_fit_centres_the_pegs_on_the_wedge_reading():
     st = S.BY_ID["peg_fit"]
     ctx = {"settings": {"press_fit_gap_mm": 0.25, "peg_offset_mm": 0.1, "hole_offset_mm": -0.1}}
     p = {q.name: q.suggest(ctx) for q in st.params}
-    assert st.levels(p) == [0.15, 0.2, 0.25, 0.3, 0.35]
+    # user: 0.35 still went in hard from the top: up to 0.45, and 0.15 is not needed
+    assert st.levels(p) == [0.2, 0.25, 0.3, 0.35, 0.4, 0.45]
+    assert st.levels({"center": 0.25, "gap_step": 0.05, "count": 5}) == [0.15, 0.2, 0.25, 0.3, 0.35]  # older prints
     out = st.compute({"best_top": "0.2", "best_side": "0.3"}, ctx)
     assert out["settings"]["press_fit_gap_mm"] == pytest.approx(0.2)
     assert out["settings"]["press_fit_gap_side_mm"] == pytest.approx(0.3)

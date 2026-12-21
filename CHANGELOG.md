@@ -6,6 +6,7 @@
 - Press fit: no more false "travel over the slot" rejections at the slot's opening.
 - Press fit, stage 2: the gap on each tab is 6 mm high (was 2.6 mm), as large as the tab allows; the tabs grow to fit their number.
 - Every "pick the best level" field also has "Other:", for a value between the printed ones (or one you measured yourself).
+- Press fit, stage 2: the pegs go from 0.05 mm below the wedge's gap to 0.2 mm above it (with the wedge at 0.25: 0.2 to 0.45 mm), set as the smallest and biggest gap; a peg pushed in from the top needed more room than the wedge showed.
 
 - Press fit in two stages. Stage 1 (the wedge): the scale's middle is the gap the holes-and-pegs test predicts
   (pegs come out bigger by their offset, holes smaller by theirs), its ends are settings, and the page explains

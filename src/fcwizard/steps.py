@@ -523,9 +523,25 @@ def explain_press_fit(ctx):
     ]
 
 
+# Stage 2's pegs around the wedge's gap g: from g - 0.05 to g + 0.2. The wedge's value was too tight for
+# a peg pushed in from the top (0.35 mm still went in hard where the wedge read 0.25), so the range
+# reaches further up than down.
+PEG_RANGE = (-0.05, 0.2)
+MAX_PEGS = 9
+
+
 def peg_gaps(p):
-    c, st, n = float(p["center"]), float(p["gap_step"]), int(p["count"])
-    return [round(c + (i - (n - 1) / 2) * st, 3) for i in range(n)]
+    st = float(p["gap_step"])
+    if "gap_min" not in p:  # test prints made before the range (a middle gap and a count)
+        c, n = float(p["center"]), int(p["count"])
+        return [round(c + (i - (n - 1) / 2) * st, 3) for i in range(n)]
+    lo, hi = sorted((float(p["gap_min"]), float(p["gap_max"])))
+    if st <= 0:
+        raise ValueError("the step between pegs must be more than 0")
+    n = int(round((hi - lo) / st)) + 1
+    if n > MAX_PEGS:
+        raise ValueError("at most %d pegs: make the step bigger or the range smaller" % MAX_PEGS)
+    return [round(lo + i * st, 3) for i in range(n)]
 
 
 def explain_peg_fit(ctx):
@@ -533,7 +549,8 @@ def explain_peg_fit(ctx):
     src = "the wedge (stage 1)" if ctx.get("settings", {}).get("press_fit_gap_mm") is not None else "Holes and pegs"
     return [
         "The pegs are drawn smaller than the hole by the gap on their tab: peg diameter = hole - gap. "
-        "The middle peg has the gap from %s: %.2f mm; the others are a little smaller and bigger." % (src, g),
+        "The gap from %s is %.2f mm; the pegs go from one step below it to a few steps above, because a peg "
+        "pushed in from the top usually needs a little more room than the wedge shows." % (src, g),
         "Push each peg into the hole from the top and into the hole from the side, by hand. The right one goes in "
         "firmly and stays; the next smaller one is loose, the next bigger one does not go in.",
         "Holes from the side are less round (their top is a bridge), so they get their own value.",
@@ -1255,18 +1272,28 @@ STEPS: list[Step] = [
         params=[
             Param("hole", "Hole", "float", "mm", min=4, max=12, step=0.5, suggest=lambda c: 8.0),
             Param(
-                "center",
-                "Middle gap",
+                "gap_min",
+                "Smallest gap",
                 "float",
                 "mm",
-                help="from stage 1 (the wedge) when it is done",
+                help="one step below the gap from stage 1 (the wedge)",
                 min=-0.5,
                 max=1.5,
                 step=0.05,
-                suggest=lambda c: round(stage1_gap(c), 2),
+                suggest=lambda c: round(stage1_gap(c) + PEG_RANGE[0], 2),
+            ),
+            Param(
+                "gap_max",
+                "Biggest gap",
+                "float",
+                "mm",
+                help="four steps above it: a peg pushed in from the top often needs more than the wedge shows",
+                min=-0.5,
+                max=1.5,
+                step=0.05,
+                suggest=lambda c: round(stage1_gap(c) + PEG_RANGE[1], 2),
             ),
             Param("gap_step", "Step between pegs", "float", "mm", min=0.02, max=0.2, step=0.01, suggest=lambda c: 0.05),
-            Param("count", "Pegs", "int", "", min=3, max=7, suggest=lambda c: 5),
         ],
         results=[
             Field("best_top", "Peg that fits the hole from the top", "level", "mm", "the gap on its tab", mark="1"),
