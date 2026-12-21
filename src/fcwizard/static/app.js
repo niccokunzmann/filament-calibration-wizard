@@ -325,7 +325,12 @@ function field(f, value, levels) {
     return `<div class="wide"><label>${esc(f.label)}${f.unit ? ` (${esc(f.unit)})` : ""}</label>${control}${f.help ? `<small class="muted">${esc(f.help)}</small>` : ""}</div>`;
   }
   if (f.type === "level" && levels && levels.length) {
-    control = `<div class="levels">${levels.map((l) => `<label><input type="radio" name="${f.name}" value="${l}" ${String(l) === String(value) ? "checked" : ""}>${l}</label>`).join("")}</div>`;
+    // The printed values, and "Other" for a value between them (or one you measured yourself).
+    const known = levels.some((l) => String(l) === String(value));
+    const other = value != null && value !== "" && !known;
+    control = `<div class="levels">${levels.map((l) => `<label><input type="radio" name="${f.name}" value="${l}" ${String(l) === String(value) ? "checked" : ""}>${l}</label>`).join("")}
+      <label class="other"><input type="radio" name="${f.name}" value="" data-other ${other ? "checked" : ""}>Other:
+        <input data-other-for="${f.name}" value="${other ? esc(value) : ""}" inputmode="decimal" pattern="-?[0-9]+([.,][0-9]+)?" title="a number, for example 0.12" placeholder="value" aria-label="${esc(f.label)}: other value"></label></div>`;
   } else {
     control = inputFor(f, value);
   }
@@ -422,6 +427,10 @@ async function stepPage(pid, sid) {
     ${skipped.length ? `<p class="muted skip-note">Skipping ${skipped.map((s) => `<a href="#/f/${esc(pid)}/${s.id}">${esc(s.title)}</a>`).join(", ")}: already done${skipped.some((s) => s.scope === "printer") ? " for this printer" : ""}.</p>` : ""}`;
   CURRENT_PRINTER = p.printer;
   CURRENT_STEP = sid;
+  document.querySelectorAll("#res [data-other-for]").forEach((t) => t.addEventListener("input", () => {
+    const r = t.closest("label").querySelector("input[data-other]");
+    if (!r.checked) { r.checked = true; r.dispatchEvent(new Event("change")); }
+  }));
   if (towers) document.querySelectorAll('#res input[name="best"]').forEach((r) => r.addEventListener("change", () => {
     document.getElementById("towers").innerHTML = towersSvg(levels, TWO_TOWERS[sid], r.value);
   }));
@@ -470,6 +479,10 @@ async function stepPage(pid, sid) {
       const m = k.match(/^(.+)\.(\d+)$/);
       if (m) (out[m[1]] ||= [])[+m[2]] = v; else out[k] = v;
     }
+    // "Other": the value typed next to it.
+    ev.target.querySelectorAll("input[data-other]:checked").forEach((r) => {
+      out[r.name] = ev.target.querySelector(`[data-other-for="${CSS.escape(r.name)}"]`).value.trim().replace(",", ".");
+    });
     const r = await api(`/projects/${pid}/steps/${sid}`, {method: "PUT", body: JSON.stringify(out)});
     document.getElementById("computed").innerHTML = computedHtml(r.record.computed);
   };
