@@ -4,6 +4,7 @@
 
 - AI agents can debug test prints: list_jobs, job_details, read_job_file and save_job_file (also a G-code the safety check rejected).
 - Press fit: no more false "travel over the slot" rejections at the slot's opening.
+- Press fit, stage 2: the gap on each tab is 6 mm high (was 2.6 mm), as large as the tab allows; the tabs grow to fit their number.
 
 - Press fit in two stages. Stage 1 (the wedge): the scale's middle is the gap the holes-and-pegs test predicts
   (pegs come out bigger by their offset, holes smaller by theirs), its ends are settings, and the page explains

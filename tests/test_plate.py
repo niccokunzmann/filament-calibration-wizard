@@ -117,6 +117,22 @@ def test_peg_fit_model(tmp_path):
     assert json.loads(keep.read_text()) is None
 
 
+def test_peg_fit_numbers_are_at_least_twice_the_first_size_and_fit_their_tabs():
+    from fcwizard import parts
+
+    assert parts.LABEL["h"] >= 2 * 2.6 and parts.LABEL["w"] >= 2 * 1.6  # the first version's numbers
+    for d in (4.0, 8.0, 12.0):
+        gaps = [-0.25, 0.1, 0.25, 1.25]
+        lay = parts.peg_fit_layout(d, gaps)
+        tw, td = lay["tab"]
+        for g in gaps:
+            w = parts.text_width(parts.gap_text(g), parts.LABEL["w"], parts.LABEL["gap"], parts.LABEL["st"])
+            assert w + 2.0 <= tw + 1e-9
+        # the number, in front of the peg, does not run into it
+        peg_front = td / 2 - lay["peg_y_from_tab_back"] - d
+        assert -td / 2 + 1.0 + parts.LABEL["h"] + 1.0 <= peg_front + 1e-9
+
+
 def test_press_fit_scale_is_centred_on_the_holes_and_pegs_result():
     ctx = {"settings": {"peg_offset_mm": 0.12, "hole_offset_mm": -0.18}}
     assert S.expected_gap(ctx)[0] == pytest.approx(0.3)

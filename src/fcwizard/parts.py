@@ -193,21 +193,36 @@ def press_fit(slot_width: float = 10.0, low: float = -0.3, high: float = 0.7, ce
     return block.union(wedge), keep, report
 
 
-PEG_LENGTH, TAB, TAB_T = 10.0, (13.0, 17.0), 1.2  # pegs stand on a tab (a handle) with their gap on it
+PEG_LENGTH, TAB_T = 10.0, 1.2  # pegs stand on a tab (a handle) with their gap on it
+# The gap on each tab, as large as the tab allows: 6 mm high (2.3 times the first version's 2.6 mm).
+LABEL = dict(h=6.0, w=3.4, st=1.0, gap=0.7)
+LABEL_RAISE = 0.6  # the numbers stand this high on the tab
+TAB_MIN = (13.0, 17.0)
 
 
-def peg_fit_layout(d: float) -> dict:
+def tab_size(d: float, gaps=()) -> tuple[float, float]:
+    """A tab is wide enough for its peg and its widest number, and deep enough for the number in
+    front of the peg: 1 mm edge, the number, 1 mm, the peg (at most the hole), 1.5 mm edge."""
+    widest = max((text_width(gap_text(float(g)), LABEL["w"], LABEL["gap"], LABEL["st"]) for g in gaps), default=0.0)
+    return (
+        round(max(TAB_MIN[0], d + 3.0, widest + 2.0), 2),
+        round(max(TAB_MIN[1], 1.0 + LABEL["h"] + 1.0 + d + 1.5), 2),
+    )
+
+
+def peg_fit_layout(d: float, gaps=()) -> dict:
     """Where things are in the peg-fit part (model coordinates; the pictures use it too)."""
     wall = 3.0
     bx = 2 * d + 3 * wall
+    tab = tab_size(d, gaps)
     return {
         "hole": d,
         "block": [bx, d + 2 * wall, d + 2 * wall],
         "top_x": wall + d / 2,  # the hole from the top, through Z at y = 0
         "side_x": 2 * wall + 1.5 * d,  # the hole from the side, along Y at mid height
         "first_tab_x": bx + 4.0,
-        "pitch": TAB[0] + 2.0,
-        "tab": list(TAB),
+        "pitch": tab[0] + 2.0,
+        "tab": list(tab),
         "tab_t": TAB_T,
         "peg_length": PEG_LENGTH,
         "peg_y_from_tab_back": 1.5,  # the peg's edge is this far from the tab's back edge (+Y)
@@ -226,7 +241,8 @@ def peg_fit(hole: float = 8.0, gaps=(0.1, 0.15, 0.2, 0.25, 0.3)):
     gaps = [float(g) for g in gaps]
     if not 1 <= len(gaps) <= 9 or any(not -0.5 <= g <= 1.5 for g in gaps):
         raise ValueError("1 to 9 gaps of -0.5 to 1.5 mm")
-    lay = peg_fit_layout(d)
+    lay = peg_fit_layout(d, gaps)
+    tw, td = lay["tab"]
     bx, by, bz = lay["block"]
     xt, xs = lay["top_x"], lay["side_x"]
     block = box(0, -by / 2, 0, bx, by, bz)
@@ -239,7 +255,7 @@ def peg_fit(hole: float = 8.0, gaps=(0.1, 0.15, 0.2, 0.25, 0.3)):
     x = lay["first_tab_x"]
     for g in gaps:
         pd = d - g
-        tab = box(x, -TAB[1] / 2, 0, TAB[0], TAB[1], TAB_T)
+        tab = box(x, -td / 2, 0, tw, td, TAB_T)
         peg = (
             cq.Workplane("XY")
             .circle(pd / 2)
@@ -247,12 +263,11 @@ def peg_fit(hole: float = 8.0, gaps=(0.1, 0.15, 0.2, 0.25, 0.3)):
             .faces(">Z")
             .edges()
             .chamfer(0.5)
-            .translate((x + TAB[0] / 2, TAB[1] / 2 - pd / 2 - 1.5, TAB_T))
+            .translate((x + tw / 2, td / 2 - pd / 2 - lay["peg_y_from_tab_back"], TAB_T))
         )
         txt = gap_text(g)
-        lab = text7(
-            txt, x + TAB[0] / 2 - text_width(txt, 1.6, 0.4, 0.6) / 2, -TAB[1] / 2 + 1.0, TAB_T, 0.6, h=2.6, w=1.6, st=0.6, gap=0.4
-        )
+        width = text_width(txt, LABEL["w"], LABEL["gap"], LABEL["st"])
+        lab = text7(txt, x + tw / 2 - width / 2, -td / 2 + 1.0, TAB_T, LABEL_RAISE, **LABEL)
         out = out.union(tab).union(peg).union(lab)
         x += lay["pitch"]
     report = {"hole_mm": d, "gaps_mm": gaps, "peg_diameters_mm": [round(d - g, 3) for g in gaps], "block_mm": [bx, by, bz]}
