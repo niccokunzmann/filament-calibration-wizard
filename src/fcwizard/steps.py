@@ -474,8 +474,12 @@ def fit_settings(g):
     return {"press_fit_gap_mm": r(g), "slide_fit_gap_mm": r(g + 0.2), "loose_fit_gap_mm": r(g + 0.4)}
 
 
-def fit_sentence(g, where=""):
-    return "A peg must be %.2f mm smaller than the hole%s (negative values mean bigger, which is unlikely)." % (g, where)
+def fit_sentence(g, where="", to=""):
+    return "A peg must be %.2f mm smaller than the hole%s%s (negative values mean bigger, which is unlikely)." % (
+        g,
+        where,
+        " in order to " + to if to else "",
+    )
 
 
 def c_press_fit(res, ctx):
@@ -490,16 +494,29 @@ def c_press_fit(res, ctx):
 
 
 def c_peg_fit(res, ctx):
-    top, side = res.get("best_top"), res.get("best_side")
-    if top in (None, "") and side in (None, ""):
-        return {}
+    """Two results per hole: the peg that sticks (a press fit) and the peg that turns (a sliding fit)."""
+
+    def val(k):
+        v = res.get(k)
+        return None if v in (None, "") else float(v)
+
+    top, turn_top, side, turn_side = val("best_top"), val("turn_top"), val("best_side"), val("turn_side")
     s, out = {}, []
-    if top not in (None, ""):
-        s.update(fit_settings(float(top)))
-        out.append(fit_sentence(float(top), " from the top"))
-    if side not in (None, ""):
-        s["press_fit_gap_side_mm"] = r(float(side))
-        out.append(fit_sentence(float(side), " from the side (a hole lying on its side)"))
+    if top is not None:
+        s.update(fit_settings(top))
+        out.append(fit_sentence(top, " from the top", "stick"))
+    if turn_top is not None:
+        s["slide_fit_gap_mm"] = r(turn_top)
+        s["loose_fit_gap_mm"] = r(turn_top + 0.2)
+        out.append(fit_sentence(turn_top, " from the top", "turn"))
+    if side is not None:
+        s["press_fit_gap_side_mm"] = r(side)
+        out.append(fit_sentence(side, " from the side (a hole lying on its side)", "stick"))
+    if turn_side is not None:
+        s["slide_fit_gap_side_mm"] = r(turn_side)
+        out.append(fit_sentence(turn_side, " from the side", "turn"))
+    if not out:
+        return {}
     return {"settings": s, "summary": " ".join(out)}
 
 
@@ -1267,7 +1284,8 @@ STEPS: list[Step] = [
         how=[
             "Print the block with the two holes and the pegs. Each peg stands on a tab with its gap on it.",
             "Push the pegs into the hole from the top by hand, from the smallest gap to the biggest.",
-            "Pick the peg that goes in firmly and stays. Do the same with the hole from the side.",
+            "For each hole note two pegs: the one that goes in firmly and stays (sticks), and the tightest one that "
+            "still turns by hand (turns).",
         ],
         params=[
             Param("hole", "Hole", "float", "mm", min=4, max=12, step=0.5, suggest=lambda c: 8.0),
@@ -1296,8 +1314,31 @@ STEPS: list[Step] = [
             Param("gap_step", "Step between pegs", "float", "mm", min=0.02, max=0.2, step=0.01, suggest=lambda c: 0.05),
         ],
         results=[
-            Field("best_top", "Peg that fits the hole from the top", "level", "mm", "the gap on its tab", mark="1"),
-            Field("best_side", "Peg that fits the hole from the side", "level", "mm", "the gap on its tab", mark="2"),
+            Field(
+                "best_top",
+                "Hole from the top: the peg that sticks",
+                "level",
+                "mm",
+                "goes in firmly and stays: the gap on its tab",
+                mark="1",
+            ),
+            Field(
+                "turn_top",
+                "Hole from the top: the peg that turns",
+                "level",
+                "mm",
+                "the tightest one that still turns by hand",
+                mark="1",
+            ),
+            Field("best_side", "Hole from the side: the peg that sticks", "level", "mm", "goes in firmly and stays", mark="2"),
+            Field(
+                "turn_side",
+                "Hole from the side: the peg that turns",
+                "level",
+                "mm",
+                "the tightest one that still turns by hand",
+                mark="2",
+            ),
         ],
         levels=peg_gaps,
         compute=c_peg_fit,

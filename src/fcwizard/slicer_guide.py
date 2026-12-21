@@ -492,6 +492,7 @@ GUIDES = {
     "press_fit_gap_mm": ("Press fit gap", fit("press")),
     "press_fit_gap_side_mm": ("Press fit gap, holes from the side", fit("press")),
     "slide_fit_gap_mm": ("Sliding fit gap", fit("slide")),
+    "slide_fit_gap_side_mm": ("Sliding fit gap, holes from the side", fit("slide")),
     "loose_fit_gap_mm": ("Loose fit gap", fit("loose")),
 }
 

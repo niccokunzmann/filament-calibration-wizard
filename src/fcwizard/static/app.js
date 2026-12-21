@@ -328,7 +328,9 @@ function field(f, value, levels) {
     // The printed values, and "Other" for a value between them (or one you measured yourself).
     const known = levels.some((l) => String(l) === String(value));
     const other = value != null && value !== "" && !known;
-    control = `<div class="levels">${levels.map((l) => `<label><input type="radio" name="${f.name}" value="${l}" ${String(l) === String(value) ? "checked" : ""}>${l}</label>`).join("")}
+    const none = value == null || value === "";
+    // "none" first: nothing picked yet, or a value taken back.
+    control = `<div class="levels"><label class="none"><input type="radio" name="${f.name}" value="" ${none ? "checked" : ""}>none</label>${levels.map((l) => `<label><input type="radio" name="${f.name}" value="${l}" ${String(l) === String(value) ? "checked" : ""}>${l}</label>`).join("")}
       <label class="other"><input type="radio" name="${f.name}" value="" data-other ${other ? "checked" : ""}>Other:
         <input data-other-for="${f.name}" value="${other ? esc(value) : ""}" inputmode="decimal" pattern="-?[0-9]+([.,][0-9]+)?" title="a number, for example 0.12" placeholder="value" aria-label="${esc(f.label)}: other value"></label></div>`;
   } else {

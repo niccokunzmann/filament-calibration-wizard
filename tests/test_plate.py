@@ -152,7 +152,14 @@ def test_peg_fit_centres_the_pegs_on_the_wedge_reading():
     out = st.compute({"best_top": "0.2", "best_side": "0.3"}, ctx)
     assert out["settings"]["press_fit_gap_mm"] == pytest.approx(0.2)
     assert out["settings"]["press_fit_gap_side_mm"] == pytest.approx(0.3)
-    assert out["summary"].startswith("A peg must be 0.20 mm smaller than the hole from the top")
+    assert out["summary"].startswith("A peg must be 0.20 mm smaller than the hole from the top in order to stick")
+    # user: one value to stick and one to rotate, for each hole
+    out = st.compute({"best_top": "0.3", "turn_top": "0.4", "best_side": "0.25", "turn_side": "0.35", "x": ""}, ctx)
+    assert out["settings"]["slide_fit_gap_mm"] == pytest.approx(0.4)
+    assert out["settings"]["slide_fit_gap_side_mm"] == pytest.approx(0.35)
+    assert "0.25 mm smaller than the hole from the side (a hole lying on its side) in order to stick" in out["summary"]
+    assert "0.35 mm smaller than the hole from the side in order to turn" in out["summary"]
+    assert st.compute({"best_top": "", "turn_top": ""}, ctx) == {}  # emptied again
     assert S.BY_ID["press_fit"].stages == st.stages == ["press_fit", "peg_fit"]
 
 
