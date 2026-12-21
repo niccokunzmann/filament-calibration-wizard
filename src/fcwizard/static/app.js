@@ -217,8 +217,8 @@ async function usageCard(pid) {
     <form id="logother" class="row logsd">
       <label>Name <input name="name" maxlength="100" class="wide-in" required placeholder="e.g. phone holder"></label>
       <label>on <input name="date" type="date" value="${today}" max="${today}"></label>
-      <label><input name="grams" inputmode="decimal" size="5" required> g</label>
-      <label><input name="minutes" inputmode="decimal" size="5"> min</label>
+      <label><input name="grams" ${numAttrs("float")} size="5" required> g</label>
+      <label><input name="minutes" ${numAttrs("float")} size="5"> min</label>
       <button class="secondary">Log it</button><span id="logothermsg" class="muted"></span></form>
     <small class="muted">The grams are in the slicer's summary of the G-code. A print that stopped early: the part that printed.</small></details>`;
   const wire = () => {
@@ -295,13 +295,39 @@ async function project(pid) {
   };
 }
 
+// ------------------------------------------------------------------ numbers
+// Number fields take only the characters a number has, and turn red while what is typed is not a number.
+// A comma works as the decimal point (it is turned into a dot); in a list ("floats") the comma separates.
+const NUM = {
+  float: {keep: /[^0-9.,-]/g, pattern: "-?([0-9]+([.,][0-9]+)?|[.,][0-9]+)", title: "a number, for example 0.12", mode: "decimal"},
+  int: {keep: /[^0-9-]/g, pattern: "-?[0-9]+", title: "a whole number, for example 200", mode: "numeric"},
+  floats: {keep: /[^0-9.,; -]/g, pattern: " *-?[0-9]+(\\.[0-9]+)?( *[,;] *-?[0-9]+(\\.[0-9]+)?)* *[,;]? *",
+    title: "numbers separated by commas, for example 3,5,8", mode: "decimal"},
+};
+const numAttrs = (kind) => `data-num="${kind}" inputmode="${NUM[kind].mode}" pattern="${NUM[kind].pattern}" title="${NUM[kind].title}"`;
+document.addEventListener("input", (ev) => {
+  const t = ev.target, kind = t.dataset?.num;
+  if (!kind) return;
+  const clean = t.value.replace(NUM[kind].keep, "");
+  if (clean !== t.value) {
+    const at = t.selectionStart - (t.value.length - clean.length);
+    t.value = clean;
+    t.setSelectionRange(Math.max(0, at), Math.max(0, at));
+  }
+});
+// "3,5" -> "3.5" when the field is left and before a form is read (capture: before its own submit handler)
+const decimalPoint = (root) => root.querySelectorAll('input[data-num="float"]').forEach((t) => { t.value = t.value.replace(",", "."); });
+document.addEventListener("change", (ev) => { if (ev.target.dataset?.num === "float") decimalPoint(ev.target.parentNode); }, true);
+document.addEventListener("submit", (ev) => decimalPoint(ev.target), true);
+
 // ------------------------------------------------------------------ one step
 function inputFor(f, value) {
   const v = value ?? "";
   if (f.type === "select") return `<select name="${f.name}">${f.choices.map((c) => `<option ${c === v ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
   if (f.type === "text" && f.name === "notes") return `<textarea name="${f.name}">${esc(v)}</textarea>`;
   const num = f.type === "float" || f.type === "int";
-  return `<input name="${f.name}" value="${esc(v)}" ${num ? 'inputmode="decimal"' : ""} ${f.min != null ? `min="${f.min}"` : ""} ${f.max != null ? `max="${f.max}"` : ""}>`;
+  const kind = f.type === "int" ? "int" : f.type === "floats" ? "floats" : num ? "float" : "";
+  return `<input name="${f.name}" value="${esc(v)}" ${kind ? numAttrs(kind) : ""} ${f.min != null ? `min="${f.min}"` : ""} ${f.max != null ? `max="${f.max}"` : ""}>`;
 }
 
 function estText(e) {
@@ -320,7 +346,7 @@ function field(f, value, levels) {
     const vals = Array.isArray(value) ? value : String(value ?? "").split(",");
     control = levels && levels.length
       ? `<div class="perlevel">${levels.map((l, i) => `<label>${markHtml(String(i + 1))}<span>${esc(l)} ${esc(f.unit)}</span>
-          <input name="${f.name}.${i}" value="${esc(vals[i] ?? "")}" inputmode="decimal"></label>`).join("")}</div>`
+          <input name="${f.name}.${i}" value="${esc(vals[i] ?? "")}" ${numAttrs("float")}></label>`).join("")}</div>`
       : '<p class="muted">Generate the test print first.</p>';
     return `<div class="wide"><label>${esc(f.label)}${f.unit ? ` (${esc(f.unit)})` : ""}</label>${control}${f.help ? `<small class="muted">${esc(f.help)}</small>` : ""}</div>`;
   }
@@ -332,7 +358,7 @@ function field(f, value, levels) {
     // "none" first: nothing picked yet, or a value taken back.
     control = `<div class="levels"><label class="none"><input type="radio" name="${f.name}" value="" ${none ? "checked" : ""}>none</label>${levels.map((l) => `<label><input type="radio" name="${f.name}" value="${l}" ${String(l) === String(value) ? "checked" : ""}>${l}</label>`).join("")}
       <label class="other"><input type="radio" name="${f.name}" value="" data-other ${other ? "checked" : ""}>Other:
-        <input data-other-for="${f.name}" value="${other ? esc(value) : ""}" inputmode="decimal" pattern="-?[0-9]+([.,][0-9]+)?" title="a number, for example 0.12" placeholder="value" aria-label="${esc(f.label)}: other value"></label></div>`;
+        <input data-other-for="${f.name}" value="${other ? esc(value) : ""}" ${numAttrs("float")} placeholder="value" aria-label="${esc(f.label)}: other value"></label></div>`;
   } else {
     control = inputFor(f, value);
   }
@@ -657,7 +683,7 @@ function printIt(jid, j) {
     ${j.estimate ? `<form id="logsd" class="row logsd"><span>Printed it from the SD card?</span>
       <label>Name <input name="name" value="${esc(document.querySelector("main h1")?.textContent?.replace(" (optional)", "") || "")}" maxlength="100" class="wide-in"></label>
       <label>on <input name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" max="${new Date().toISOString().slice(0, 10)}"></label>
-      <label><input name="percent" value="100" inputmode="decimal" size="4"> % of it printed</label>
+      <label><input name="percent" value="100" ${numAttrs("float")} size="4"> % of it printed</label>
       <button class="secondary">Log the filament</button><span id="logsdmsg" class="muted"></span></form>` : ""}`;
   box.innerHTML = `<h2>Print it</h2>
     <div class="tabs"><button type="button" data-t="sd" class="tab on">SD card</button>

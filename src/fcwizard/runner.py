@@ -140,7 +140,7 @@ def clean_params(step: S.Step, raw: dict, ctx: dict) -> dict:
             raise ValueError("%s is missing" % p.label)
         if p.type in ("float", "int"):
             try:
-                v = float(v)
+                v = float(str(v).strip().replace(",", "."))  # a comma works as the decimal point
             except (TypeError, ValueError):
                 raise ValueError("%s: %r is not a number" % (p.label, v)) from None
             if (p.min is not None and v < p.min) or (p.max is not None and v > p.max):

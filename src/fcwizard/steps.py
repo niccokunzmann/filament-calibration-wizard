@@ -540,10 +540,10 @@ def explain_press_fit(ctx):
     ]
 
 
-# Stage 2's pegs around the wedge's gap g: from g - 0.05 to g + 0.2. The wedge's value was too tight for
-# a peg pushed in from the top (0.35 mm still went in hard where the wedge read 0.25), so the range
-# reaches further up than down.
-PEG_RANGE = (-0.05, 0.2)
+# Stage 2's pegs from the wedge's gap g up to g + 0.2. The wedge's value was too tight for a peg pushed
+# in from the top (0.35 mm still went in hard where the wedge read 0.25), so the range starts at the
+# wedge's value and only goes up.
+PEG_RANGE = (0.0, 0.2)
 MAX_PEGS = 9
 
 
@@ -566,8 +566,8 @@ def explain_peg_fit(ctx):
     src = "the wedge (stage 1)" if ctx.get("settings", {}).get("press_fit_gap_mm") is not None else "Holes and pegs"
     return [
         "The pegs are drawn smaller than the hole by the gap on their tab: peg diameter = hole - gap. "
-        "The gap from %s is %.2f mm; the pegs go from one step below it to a few steps above, because a peg "
-        "pushed in from the top usually needs a little more room than the wedge shows." % (src, g),
+        "The gap from %s is %.2f mm; the pegs go from it to 0.2 mm more, because a peg pushed in from the top "
+        "usually needs a little more room than the wedge shows." % (src, g),
         "Push each peg into the hole from the top and into the hole from the side, by hand. The right one goes in "
         "firmly and stays; the next smaller one is loose, the next bigger one does not go in.",
         "Holes from the side are less round (their top is a bridge), so they get their own value.",
@@ -1294,7 +1294,7 @@ STEPS: list[Step] = [
                 "Smallest gap",
                 "float",
                 "mm",
-                help="one step below the gap from stage 1 (the wedge)",
+                help="the gap from stage 1 (the wedge)",
                 min=-0.5,
                 max=1.5,
                 step=0.05,
@@ -1305,7 +1305,7 @@ STEPS: list[Step] = [
                 "Biggest gap",
                 "float",
                 "mm",
-                help="four steps above it: a peg pushed in from the top often needs more than the wedge shows",
+                help="0.2 mm more: a peg pushed in from the top often needs more than the wedge shows",
                 min=-0.5,
                 max=1.5,
                 step=0.05,

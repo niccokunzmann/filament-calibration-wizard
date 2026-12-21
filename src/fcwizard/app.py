@@ -250,6 +250,18 @@ def get_step(pid: str, sid: str):
     return {"step": out, "record": rec, "jobs": jobs, "start_sources": ctx["start_sources"]}
 
 
+NUMBER_FIELDS = {s.id: {f.name for f in s.results if f.type in ("float", "level", "per_level")} for s in S.STEPS}
+
+
+def _decimal_point(v):
+    """ "3,5" -> "3.5" in a number result (also each value of a per-level list)."""
+    if isinstance(v, str):
+        return v.strip().replace(",", ".")
+    if isinstance(v, list):
+        return [_decimal_point(x) for x in v]
+    return v
+
+
 @app.put("/api/projects/{pid}/steps/{sid}")
 def save_results(pid: str, sid: str, results: dict = Body(...)):
     project, step = _project(pid), _step(sid)
@@ -257,7 +269,7 @@ def save_results(pid: str, sid: str, results: dict = Body(...)):
     kind, owner = _owner(project, sid)
     rec = owner.setdefault("steps", {}).setdefault(sid, {})
     allowed = {f.name for f in step.results}
-    rec["results"] = {k: v for k, v in results.items() if k in allowed}
+    rec["results"] = {k: _decimal_point(v) if k in NUMBER_FIELDS.get(sid, ()) else v for k, v in results.items() if k in allowed}
     ctx = runner.context(project, pr)
     if rec.get("jobs"):
         try:

@@ -7,8 +7,9 @@
 - Press fit, stage 2: the gap on each tab is 6 mm high (was 2.6 mm), as large as the tab allows; the tabs grow to fit their number.
 - Every "pick the best level" field also has "Other:", for a value between the printed ones (or one you measured yourself).
 - Every "pick the best level" field starts on "none": nothing picked yet, and a value you picked can be taken back.
+- Number fields take only the characters of a number and turn red while what you typed is not one; a comma works as the decimal point.
 - Press fit, stage 2: two results per hole, the peg that sticks (press fit) and the tightest one that still turns (sliding fit): "A peg must be X mm smaller than the hole from the side in order to stick" and "... to turn".
-- Press fit, stage 2: the pegs go from 0.05 mm below the wedge's gap to 0.2 mm above it (with the wedge at 0.25: 0.2 to 0.45 mm), set as the smallest and biggest gap; a peg pushed in from the top needed more room than the wedge showed.
+- Press fit, stage 2: the pegs go from the wedge's gap to 0.2 mm more (with the wedge at 0.25: 0.25 to 0.45 mm), set as the smallest and biggest gap; a peg pushed in from the top needed more room than the wedge showed.
 
 - Press fit in two stages. Stage 1 (the wedge): the scale's middle is the gap the holes-and-pegs test predicts
   (pegs come out bigger by their offset, holes smaller by theirs), its ends are settings, and the page explains
